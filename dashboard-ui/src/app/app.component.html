@@ -1,0 +1,85 @@
+<mat-sidenav-container class="app-container" fullscreen>
+
+  <!-- ── Sidebar ─────────────────────────────────────────────────────── -->
+  <mat-sidenav mode="side" opened class="app-sidenav">
+
+    <div class="sidebar-logo">
+      <span class="logo-blossom">🌸</span>
+      <span class="logo-text">Nadeshiko</span>
+    </div>
+
+    <mat-nav-list>
+      <a mat-list-item routerLink="/global" routerLinkActive="nav-active">
+        <mat-icon matListItemIcon>public</mat-icon>
+        <span matListItemTitle>Global</span>
+      </a>
+    </mat-nav-list>
+
+    <mat-divider />
+
+    @if ((botGuilds$ | async)?.length) {
+      <p class="section-label">Servers</p>
+      <mat-nav-list>
+        @for (g of botGuilds$ | async; track g.id) {
+          <a mat-list-item [routerLink]="['/guild', g.id]" routerLinkActive="nav-active">
+            <div matListItemIcon class="guild-avatar">
+              @if (g.icon) { <img [src]="g.icon" [alt]="g.name"> }
+              @else { {{ g.name.charAt(0).toUpperCase() }} }
+            </div>
+            <span matListItemTitle class="guild-name-text">{{ g.name }}</span>
+            <mat-icon matListItemMeta [class.text-green]="g.enabled" [class.text-red]="!g.enabled"
+                      [matTooltip]="g.enabled ? 'Active' : 'Disabled'" class="status-dot-icon">
+              circle
+            </mat-icon>
+          </a>
+        }
+      </mat-nav-list>
+    }
+
+    @if ((inviteGuilds$ | async)?.length) {
+      <mat-divider />
+      <p class="section-label">Invite Bot</p>
+      <mat-nav-list>
+        @for (g of inviteGuilds$ | async; track g.id) {
+          <a mat-list-item [href]="g.inviteUrl!" target="_blank" rel="noopener">
+            <div matListItemIcon class="guild-avatar">
+              @if (g.icon) { <img [src]="g.icon" [alt]="g.name"> }
+              @else { {{ g.name.charAt(0).toUpperCase() }} }
+            </div>
+            <span matListItemTitle class="guild-name-text">{{ g.name }}</span>
+            <mat-icon matListItemMeta class="text-muted">open_in_new</mat-icon>
+          </a>
+        }
+      </mat-nav-list>
+    }
+
+  </mat-sidenav>
+
+  <!-- ── Main ────────────────────────────────────────────────────────── -->
+  <mat-sidenav-content>
+    <mat-toolbar>
+      <span class="toolbar-spacer"></span>
+      <div class="toolbar-right">
+        <mat-icon
+          [class.text-green]="connected$ | async"
+          [class.text-red]="!(connected$ | async)"
+          [matTooltip]="(connected$ | async) ? 'Live' : 'Reconnecting…'"
+          style="font-size:10px;width:10px;height:10px">
+          circle
+        </mat-icon>
+        @if (user$ | async; as user) {
+          @if (user.avatar) {
+            <img class="user-avatar" [src]="avatarUrl(user)" [alt]="user.username">
+          }
+          <span class="username-label">{{ user.username }}</span>
+        }
+        <a mat-stroked-button href="/auth/logout">Logout</a>
+      </div>
+    </mat-toolbar>
+
+    <div class="content-area">
+      <router-outlet />
+    </div>
+  </mat-sidenav-content>
+
+</mat-sidenav-container>

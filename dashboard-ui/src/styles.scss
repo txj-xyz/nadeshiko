@@ -1,0 +1,150 @@
+@use '@angular/material' as mat;
+
+// ── Tokens ���─────────────────────────────────────────────────────────────
+:root {
+  --dc-bg:       #1e1f22;
+  --dc-sidebar:  #2b2d31;
+  --dc-surface:  #313338;
+  --dc-surface2: #383a40;
+  --dc-accent:   #5865f2;
+  --dc-green:    #23a55a;
+  --dc-red:      #f23f42;
+  --dc-yellow:   #f0b132;
+  --dc-text:     #dbdee1;
+  --dc-muted:    #80848e;
+  --dc-border:   #3b3d44;
+}
+
+// ── Material theme ────────────────────────────────────────────��──────────
+$theme: mat.define-theme((
+  color: (
+    theme-type: dark,
+    primary: mat.$violet-palette,
+  ),
+  typography: (
+    brand-family: '"Roboto", sans-serif',
+  ),
+  density: (
+    scale: -1,
+  )
+));
+
+html {
+  color-scheme: dark;
+  @include mat.all-component-themes($theme);
+  background: var(--dc-bg);
+  color: var(--dc-text);
+}
+
+body {
+  margin: 0;
+  font-family: "Roboto", sans-serif;
+  background: var(--dc-bg);
+  color: var(--dc-text);
+}
+
+// ── Material overrides ─────────────────────────────────��─────────────────
+.mat-drawer-container { background: var(--dc-bg) !important; color: var(--dc-text) !important; }
+.mat-drawer           { background: var(--dc-sidebar) !important; }
+
+.mat-mdc-card {
+  background: var(--dc-surface) !important;
+  color: var(--dc-text) !important;
+  border: 1px solid var(--dc-border);
+  --mdc-elevated-card-container-color: var(--dc-surface);
+}
+
+.mat-toolbar {
+  background: #111214 !important;
+  border-bottom: 1px solid var(--dc-border) !important;
+  color: var(--dc-text) !important;
+}
+
+// ── Shared utilities ─────────────────────────────────────────────────────
+.text-green  { color: var(--dc-green)  !important; }
+.text-red    { color: var(--dc-red)    !important; }
+.text-yellow { color: var(--dc-yellow) !important; }
+.text-muted  { color: var(--dc-muted)  !important; }
+.text-accent { color: var(--dc-accent) !important; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--dc-muted);
+  padding: 16px 16px 6px;
+}
+
+.guild-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--dc-surface2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  flex-shrink: 0;
+
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.progress-bar-container {
+  height: 4px;
+  background: var(--dc-surface2);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 10px;
+
+  .fill {
+    height: 100%;
+    background: var(--dc-accent);
+    border-radius: 4px;
+    transition: width 1.5s linear;
+  }
+}
+
+.cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+}
+
+.cmd-chip {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-top: 3px;
+  &.music { color: var(--dc-accent); background: rgba(88,101,242,.15); }
+  &.off   { color: var(--dc-red);    background: rgba(242,63,66,.1); }
+}
+
+.empty-state {
+  text-align: center;
+  padding: 24px;
+  color: var(--dc-muted);
+  font-size: 13px;
+  background: var(--dc-surface);
+  border-radius: 8px;
+}

@@ -1,0 +1,20 @@
+nadeshiko:
+  enabled: true
+  token: ThisIsAReallyCoolToken
+  permissions: 4504011981286464
+  clientId: 1038961674784354314
+  clientSecret: sdfadfsadfsadf
+
+  music:
+    enabled: true
+    lavalink:
+      host: "ws://localhost:2333"
+      password: "youshallnotpass"
+
+  dashboard:
+    enabled: true
+    port: 8080
+    sessionSecret: "change-me-to-something-random-32ch"
+    redirectUri: "http://localhost:8080/auth/callback"
+    authorizedUserIds:
+      - "your-discord-user-id-here"

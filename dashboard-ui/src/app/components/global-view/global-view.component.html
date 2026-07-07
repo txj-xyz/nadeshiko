@@ -1,0 +1,111 @@
+@if (stats) {
+
+  <!-- ── Stats cards ───────────────────────────────────────────────── -->
+  <div class="stat-grid">
+    <mat-card appearance="outlined">
+      <mat-card-content class="stat-card-content">
+        <mat-icon class="stat-icon text-accent">timer</mat-icon>
+        <div>
+          <div class="stat-value">{{ uptimeLabel }}</div>
+          <div class="stat-label">Uptime</div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+    <mat-card appearance="outlined">
+      <mat-card-content class="stat-card-content">
+        <mat-icon class="stat-icon text-accent">home</mat-icon>
+        <div>
+          <div class="stat-value">{{ stats.guildCount }}</div>
+          <div class="stat-label">Servers</div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+    <mat-card appearance="outlined">
+      <mat-card-content class="stat-card-content">
+        <mat-icon class="stat-icon text-accent">music_note</mat-icon>
+        <div>
+          <div class="stat-value">{{ stats.activeMusicSessions }}</div>
+          <div class="stat-label">Active Sessions</div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <!-- ── Music module ──────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Music Module</mat-card-title>
+      <span class="card-header-spacer"></span>
+      <mat-slide-toggle
+        [checked]="stats.musicModuleEnabled"
+        [disabled]="!auth.isAdmin"
+        [matTooltip]="auth.isAdmin ? '' : 'Admin only'"
+        (change)="toggleMusic($event)">
+      </mat-slide-toggle>
+    </mat-card-header>
+    <mat-card-content>
+      @if (stats.musicSessions.length > 0) {
+        <div class="session-grid">
+          @for (s of stats.musicSessions; track trackByGuildId(0, s)) {
+            <div class="session-card">
+              <div class="session-track">{{ s.currentTrack ?? 'Unknown' }}</div>
+              <div class="session-meta">
+                <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
+                <mat-chip-set>
+                  <mat-chip>{{ s.queueSize }} in queue</mat-chip>
+                  @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
+                </mat-chip-set>
+              </div>
+              <div class="progress-bar-container">
+                <div class="fill" [style.width.%]="progressPct(s)"></div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else {
+        <p class="text-muted no-data">
+          {{ stats.musicModuleEnabled ? 'No active music sessions' : 'Music module is disabled' }}
+        </p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Commands ──────────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Commands</mat-card-title>
+      @if (!auth.isAdmin) {
+        <span class="admin-note text-muted">read-only — admin required</span>
+      }
+    </mat-card-header>
+    <mat-card-content>
+      @if (stats.commands.length > 0) {
+        <div class="cmd-grid">
+          @for (cmd of stats.commands; track trackByName(0, cmd)) {
+            <mat-card appearance="outlined" class="cmd-card"
+                      [class.cmd-disabled]="!cmd.enabled || (cmd.isMusic && !stats.musicModuleEnabled)">
+              <mat-card-content class="cmd-card-content">
+                <div class="cmd-info">
+                  <div class="cmd-name"><span class="cmd-slash text-accent">/</span>{{ cmd.name }}</div>
+                  <div class="cmd-desc text-muted">{{ cmd.description }}</div>
+                  @if (cmd.isMusic) { <span class="cmd-chip music">music</span> }
+                </div>
+                <mat-slide-toggle
+                  [checked]="cmd.enabled"
+                  [disabled]="!auth.isAdmin || (cmd.isMusic && !stats.musicModuleEnabled)"
+                  [matTooltip]="auth.isAdmin ? '' : 'Admin only'"
+                  (change)="toggleCommand(cmd, $event)">
+                </mat-slide-toggle>
+              </mat-card-content>
+            </mat-card>
+          }
+        </div>
+      } @else {
+        <p class="text-muted no-data">No commands registered yet</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+} @else {
+  <div class="empty-state">Connecting to dashboard…</div>
+}

@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nadeshiko Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #1e1f22;
+      --sidebar-bg: #2b2d31;
+      --surface: #313338;
+      --surface-2: #383a40;
+      --accent: #5865f2;
+      --green: #23a55a;
+      --red: #f23f42;
+      --yellow: #f0b132;
+      --text: #dbdee1;
+      --muted: #80848e;
+      --border: #3b3d44;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      flex-shrink: 0;
+      background: #111214;
+      border-bottom: 1px solid var(--border);
+      height: 48px;
+      padding: 0 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      z-index: 100;
+    }
+
+    .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: #fff; }
+    .logo-icon { width: 26px; height: 26px; border-radius: 50%; background: var(--accent);
+      display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .ws-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); transition: background 0.3s; }
+    .ws-dot.connected { background: var(--green); }
+    .avatar-sm { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
+    .btn { padding: 5px 12px; border-radius: 4px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: opacity 0.15s; }
+    .btn:hover { opacity: 0.85; }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-sm { padding: 3px 9px; font-size: 11px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Layout ── */
+    .layout { flex: 1; display: flex; overflow: hidden; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 224px; flex-shrink: 0;
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      overflow-y: auto; overflow-x: hidden;
+    }
+
+    .sidebar-section { padding: 8px 8px 4px; }
+    .sidebar-label {
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;
+      color: var(--muted); padding: 4px 8px 6px;
+    }
+
+    .sidebar-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 8px; border-radius: 4px; cursor: pointer;
+      color: var(--muted); font-size: 13px; font-weight: 500;
+      transition: background 0.1s, color 0.1s;
+      position: relative;
+    }
+    .sidebar-item:hover { background: var(--surface-2); color: var(--text); }
+    .sidebar-item.active { background: var(--surface-2); color: #fff; }
+    .sidebar-item.disabled-guild { opacity: 0.55; }
+
+    .guild-icon {
+      width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+      background: var(--surface-2); object-fit: cover; font-size: 13px;
+      display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700;
+      overflow: hidden;
+    }
+    .guild-icon img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+    .guild-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    }
+    .status-dot.on { background: var(--green); }
+    .status-dot.off { background: var(--red); }
+
+    .invite-badge {
+      font-size: 10px; background: var(--accent); color: #fff;
+      border-radius: 3px; padding: 1px 5px; flex-shrink: 0;
+    }
+
+    /* ── Main content ── */
+    .main { flex: 1; overflow-y: auto; padding: 20px 24px 40px; }
+
+    /* ── Stats bar ── */
+    .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+    .stat-card { background: var(--surface); border-radius: 8px; padding: 12px 16px;
+      display: flex; align-items: center; gap: 12px; }
+    .stat-icon { width: 36px; height: 36px; border-radius: 8px; background: var(--surface-2);
+      display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .stat-value { font-size: 20px; font-weight: 700; color: #fff; line-height: 1; }
+    .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Section ── */
+    .section { margin-bottom: 24px; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+
+    /* ── Toggle ── */
+    .toggle { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .toggle-track { position: absolute; inset: 0; background: var(--surface-2); border-radius: 20px; cursor: pointer; transition: background 0.2s; }
+    .toggle-track::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px;
+      background: #fff; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+    .toggle input:checked + .toggle-track { background: var(--green); }
+    .toggle input:checked + .toggle-track::before { transform: translateX(16px); }
+    .toggle input:disabled + .toggle-track { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Command grid ── */
+    .command-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 6px; }
+    .command-card { background: var(--surface); border-radius: 8px; padding: 10px 12px;
+      display: flex; align-items: flex-start; gap: 8px; transition: opacity 0.25s; }
+    .command-card.module-off { opacity: 0.4; }
+    .command-card.globally-off { opacity: 0.5; }
+    .command-info { flex: 1; min-width: 0; }
+    .command-name { font-weight: 600; font-size: 13px; color: #fff; }
+    .command-name::before { content: "/"; color: var(--accent); }
+    .command-desc { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .module-badge { display: inline-block; margin-top: 3px; font-size: 9px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent);
+      background: rgba(88,101,242,.15); border-radius: 3px; padding: 1px 4px; }
+    .global-off-note { display: inline-block; margin-top: 3px; font-size: 9px; color: var(--red);
+      background: rgba(242,63,66,.1); border-radius: 3px; padding: 1px 4px; }
+
+    /* ── Music session cards ── */
+    .session-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+    .session-card { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+    .session-track { font-weight: 600; color: #fff; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .session-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 5px; font-size: 12px; color: var(--muted); }
+    .badge { display: inline-flex; align-items: center; gap: 3px; background: var(--surface-2);
+      border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 500; color: var(--text); }
+    .badge-paused { background: rgba(240,177,50,.15); color: var(--yellow); }
+    .progress { height: 3px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 1.5s linear; }
+
+    /* ── Guild detail header ── */
+    .guild-header { display: flex; align-items: center; gap: 14px; background: var(--surface); border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; }
+    .guild-header-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--surface-2); object-fit: cover; font-size: 20px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; overflow: hidden; flex-shrink: 0; }
+    .guild-header-icon img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .guild-header-info { flex: 1; }
+    .guild-header-name { font-size: 18px; font-weight: 700; color: #fff; }
+    .guild-header-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .status-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: 600; }
+    .status-badge.enabled { background: rgba(35,165,90,.2); color: var(--green); }
+    .status-badge.disabled { background: rgba(242,63,66,.2); color: var(--red); }
+
+    /* ── Music section (single guild) ── */
+    .music-card { background: var(--surface); border-radius: 8px; padding: 14px 16px; }
+    .music-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .music-no-session { color: var(--muted); font-size: 13px; }
+
+    /* ── Logs table ── */
+    .logs-table { width: 100%; border-collapse: collapse; }
+    .logs-table th { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .logs-table td { padding: 6px 8px; font-size: 12px; border-bottom: 1px solid var(--border); }
+    .logs-table tr:last-child td { border-bottom: none; }
+    .logs-table .cmd-name { color: var(--accent); font-weight: 600; }
+    .logs-table .cmd-name::before { content: "/"; }
+    .logs-success { color: var(--green); }
+    .logs-fail { color: var(--red); }
+    .logs-wrap { background: var(--surface); border-radius: 8px; overflow: hidden; max-height: 320px; overflow-y: auto; }
+
+    /* ── Empty / loading ── */
+    .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; background: var(--surface); border-radius: 8px; }
+
+    /* ── Divider ── */
+    .sidebar-divider { height: 1px; background: var(--border); margin: 6px 12px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">🌸</div>
+    Nadeshiko
+  </div>
+  <div class="header-right">
+    <div class="ws-dot" id="ws-dot" title="Connecting…"></div>
+    <img class="avatar-sm" id="user-avatar" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>" alt="" style="display:none">
+    <span id="user-name" style="font-weight:500;font-size:13px">…</span>
+    <button class="btn btn-ghost" onclick="location.href='/auth/logout'">Logout</button>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-item active" id="nav-global" onclick="selectView('global')">
+        <div class="guild-icon" style="border-radius:8px;font-size:15px">🌐</div>
+        <span class="guild-name">Global</span>
+      </div>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="sidebar-label">Servers</div>
+    <div class="sidebar-section" id="guild-list-bot">
+      <div class="empty" style="font-size:12px;padding:10px">Loading…</div>
+    </div>
+    <div id="invite-section" style="display:none">
+      <div class="sidebar-divider"></div>
+      <div class="sidebar-label">Invite Bot</div>
+      <div class="sidebar-section" id="guild-list-invite"></div>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <div class="main" id="main-content">
+    <!-- filled by JS -->
+  </div>
+</div>
+
+<script>
+  /* ── State ─────────────────────────────────────────────────────────── */
+  let me = null;
+  let ws = null;
+  let globalStats = null;
+  let selectedView = 'global';
+  let guildPollId = null;
+  let currentGuildId = null;
+
+  /* ── Init ─────────────────────────────────────────────────────────── */
+  loadMe();
+  loadGuilds();
+  connectWs();
+
+  /* ── Auth ─────────────────────────────────────────────────────────── */
+  async function loadMe() {
+    const r = await fetch('/api/me');
+    if (!r.ok) { location.href = '/auth/discord'; return; }
+    me = await r.json();
+    document.getElementById('user-name').textContent = me.username;
+    if (me.avatar) {
+      const img = document.getElementById('user-avatar');
+      img.src = `https://cdn.discordapp.com/avatars/${me.discordId}/${me.avatar}.png?size=64`;
+      img.style.display = 'inline-block';
+    }
+  }
+
+  /* ── WebSocket ─────────────────────────────────────────────────────── */
+  function connectWs() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws/stats`);
+    ws.onopen = () => {
+      document.getElementById('ws-dot').classList.add('connected');
+      document.getElementById('ws-dot').title = 'Connected';
+    };
+    ws.onmessage = e => {
+      globalStats = JSON.parse(e.data);
+      if (selectedView === 'global') renderGlobalView(globalStats);
+    };
+    ws.onclose = () => {
+      document.getElementById('ws-dot').classList.remove('connected');
+      document.getElementById('ws-dot').title = 'Disconnected – reconnecting…';
+      setTimeout(connectWs, 3000);
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  /* ── Sidebar guild list ─────────────────────────────────────────────── */
+  async function loadGuilds() {
+    const r = await fetch('/api/guilds');
+    if (!r.ok) return;
+    const guilds = await r.json();
+
+    const botGuilds = guilds.filter(g => g.botPresent);
+    const inviteGuilds = guilds.filter(g => !g.botPresent);
+
+    const listEl = document.getElementById('guild-list-bot');
+    if (botGuilds.length === 0) {
+      listEl.innerHTML = '<div class="empty" style="font-size:11px;padding:8px">No servers yet</div>';
+    } else {
+      listEl.innerHTML = botGuilds.map(g => `
+        <div class="sidebar-item${g.enabled ? '' : ' disabled-guild'}" id="nav-guild-${esc(g.id)}" onclick="selectView('guild', '${esc(g.id)}')">
+          ${guildIconEl(g)}
+          <span class="guild-name">${esc(g.name)}</span>
+          <div class="status-dot ${g.enabled ? 'on' : 'off'}" title="${g.enabled ? 'Active' : 'Disabled'}"></div>
+        </div>`).join('');
+    }
+
+    const invSec = document.getElementById('invite-section');
+    if (inviteGuilds.length > 0) {
+      invSec.style.display = '';
+      document.getElementById('guild-list-invite').innerHTML = inviteGuilds.map(g => `
+        <a class="sidebar-item" href="${esc(g.inviteUrl)}" target="_blank" rel="noopener" style="text-decoration:none">
+          ${guildIconEl(g)}
+          <span class="guild-name">${esc(g.name)}</span>
+          <span class="invite-badge">Invite</span>
+        </a>`).join('');
+    } else {
+      invSec.style.display = 'none';
+    }
+  }
+
+  function guildIconEl(g) {
+    if (g.icon) return `<div class="guild-icon"><img src="${esc(g.icon)}" alt="" loading="lazy"></div>`;
+    return `<div class="guild-icon">${esc(g.name.charAt(0).toUpperCase())}</div>`;
+  }
+
+  /* ── View switching ─────────────────────────────────────────────────── */
+  function selectView(type, guildId) {
+    selectedView = type;
+    currentGuildId = guildId || null;
+
+    // Sidebar active state
+    document.querySelectorAll('.sidebar-item').forEach(el => el.classList.remove('active'));
+    const target = type === 'global'
+      ? document.getElementById('nav-global')
+      : document.getElementById(`nav-guild-${guildId}`);
+    target?.classList.add('active');
+
+    // Stop guild polling
+    if (guildPollId) { clearInterval(guildPollId); guildPollId = null; }
+
+    if (type === 'global') {
+      if (globalStats) renderGlobalView(globalStats);
+      else document.getElementById('main-content').innerHTML = '<div class="empty">Connecting…</div>';
+    } else {
+      document.getElementById('main-content').innerHTML = '<div class="empty">Loading…</div>';
+      loadGuildDetail(guildId);
+      guildPollId = setInterval(() => loadGuildDetail(guildId), 3000);
+    }
+  }
+
+  /* ── Global view ─────────────────────────────────────────────────────── */
+  function renderGlobalView(d) {
+    const isAdmin = me?.isAdmin;
+    const musicOff = !d.musicModuleEnabled;
+
+    let html = `
+      <div class="stats-bar">
+        <div class="stat-card"><div class="stat-icon">⏱</div><div><div class="stat-value">${fmtUptime(d.uptimeSeconds)}</div><div class="stat-label">Uptime</div></div></div>
+        <div class="stat-card"><div class="stat-icon">🏠</div><div><div class="stat-value">${d.guildCount}</div><div class="stat-label">Servers</div></div></div>
+        <div class="stat-card"><div class="stat-icon">🎵</div><div><div class="stat-value">${d.activeMusicSessions}</div><div class="stat-label">Active Sessions</div></div></div>
+      </div>`;
+
+    // Music module
+    html += `
+      <div class="section">
+        <div class="section-header">
+          <span class="section-title">Music Module</span>
+          <label class="toggle" title="${isAdmin ? '' : 'Admin only'}">
+            <input type="checkbox" id="global-music-toggle" ${d.musicModuleEnabled ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}
+                   onchange="handleGlobalMusicToggle()">
+            <span class="toggle-track"></span>
+          </label>
+        </div>`;
+
+    if (d.musicSessions.length > 0) {
+      html += `<div class="session-grid">${d.musicSessions.map(s => {
+        const pct = s.durationMs > 0 ? Math.min(100, (s.positionMs / s.durationMs) * 100).toFixed(1) : 0;
+        return `<div class="session-card">
+          <div class="session-track">${esc(s.currentTrack ?? 'Unknown')}</div>
+          <div class="session-meta">
+            <span>${fmtDur(s.positionMs)} / ${fmtDur(s.durationMs)}</span>
+            <span class="badge">${s.queueSize} in queue</span>
+            ${s.isPaused ? '<span class="badge badge-paused">⏸ Paused</span>' : ''}
+          </div>
+          <div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      html += `<div class="empty">${musicOff ? 'Music module is disabled' : 'No active music sessions'}</div>`;
+    }
+    html += '</div>';
+
+    // Commands
+    html += `<div class="section"><div class="section-header"><span class="section-title">Commands${isAdmin ? '' : ' (read-only)'}</span></div>`;
+    if (d.commands.length === 0) {
+      html += '<div class="empty">No commands registered yet</div>';
+    } else {
+      html += `<div class="command-grid">${d.commands.map(c => `
+        <div class="command-card${c.isMusic && musicOff ? ' module-off' : ''}">
+          <div class="command-info">
+            <div class="command-name">${esc(c.name)}</div>
+            <div class="command-desc">${esc(c.description)}</div>
+            ${c.isMusic ? '<span class="module-badge">music</span>' : ''}
+          </div>
+          <label class="toggle" title="${isAdmin ? 'Toggle globally' : 'Admin only'}">
+            <input type="checkbox" ${c.enabled ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}
+                   ${c.isMusic && musicOff ? 'disabled' : ''}
+                   onchange="handleGlobalCmdToggle('${esc(c.name)}', this)">
+            <span class="toggle-track"></span>
+          </label>
+        </div>`).join('')}</div>`;
+    }
+    html += '</div>';
+
+    const el = document.getElementById('main-content');
+    // Only do full rebuild if structure changes; else patch values
+    if (el.dataset.view !== 'global') {
+      el.dataset.view = 'global';
+      el.innerHTML = html;
+    } else {
+      // Patch stats
+      el.querySelector('#global-music-toggle') && (el.querySelector('#global-music-toggle').checked = d.musicModuleEnabled);
+      el.querySelectorAll('[data-stat-uptime]').forEach(x => x.textContent = fmtUptime(d.uptimeSeconds));
+      // Full re-render is simpler for now since structure is stable
+      el.innerHTML = html;
+    }
+  }
+
+  /* ── Guild detail view ───────────────────────────────────────────────── */
+  async function loadGuildDetail(guildId) {
+    const r = await fetch(`/api/guilds/${encodeURIComponent(guildId)}`);
+    if (!r.ok) {
+      if (r.status === 401) location.href = '/auth/discord';
+      return;
+    }
+    renderGuildDetail(await r.json());
+  }
+
+  function renderGuildDetail(d) {
+    const isAdmin = me?.isAdmin;
+    const iconHtml = d.icon
+      ? `<div class="guild-header-icon"><img src="${esc(d.icon)}" alt=""></div>`
+      : `<div class="guild-header-icon">${esc(d.name.charAt(0).toUpperCase())}</div>`;
+
+    let html = `
+      <div class="guild-header">
+        ${iconHtml}
+        <div class="guild-header-info">
+          <div class="guild-header-name">${esc(d.name)}</div>
+          <div class="guild-header-meta">
+            <span class="status-badge ${d.enabled ? 'enabled' : 'disabled'}">
+              ${d.enabled ? '● Active' : '● Disabled'}
+            </span>
+          </div>
+        </div>
+        ${isAdmin ? `<button class="btn btn-sm ${d.enabled ? 'btn-red' : 'btn-accent'}"
+            onclick="handleGuildToggle('${esc(d.id)}')">${d.enabled ? 'Disable Server' : 'Enable Server'}</button>` : ''}
+      </div>`;
+
+    // Music
+    html += `<div class="section"><div class="section-header"><span class="section-title">Music</span>`;
+    if (d.musicSession) {
+      html += `<button class="btn btn-sm btn-ghost" onclick="handleGuildMusicStop('${esc(d.id)}')">Stop & Disconnect</button>`;
+    }
+    html += `</div>`;
+    if (d.musicSession) {
+      const s = d.musicSession;
+      const pct = s.durationMs > 0 ? Math.min(100, (s.positionMs / s.durationMs) * 100).toFixed(1) : 0;
+      html += `<div class="music-card">
+        <div class="session-track">${esc(s.currentTrack ?? 'Unknown')}</div>
+        <div class="session-meta">
+          <span>${fmtDur(s.positionMs)} / ${fmtDur(s.durationMs)}</span>
+          <span class="badge">${s.queueSize} in queue</span>
+          ${s.isPaused ? '<span class="badge badge-paused">⏸ Paused</span>' : ''}
+        </div>
+        <div class="progress"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    } else {
+      html += '<div class="empty">No active music session</div>';
+    }
+    html += '</div>';
+
+    // Per-guild commands
+    html += `<div class="section"><div class="section-header"><span class="section-title">Commands (this server)</span></div>`;
+    if (d.commands.length === 0) {
+      html += '<div class="empty">No commands registered yet</div>';
+    } else {
+      const musicModOff = !globalStats?.musicModuleEnabled;
+      html += `<div class="command-grid">${d.commands.map(c => {
+        const effective = c.globallyEnabled && c.guildEnabled;
+        const dimmed = (c.isMusic && musicModOff) || !c.globallyEnabled;
+        return `<div class="command-card${dimmed ? ' module-off' : ''}">
+          <div class="command-info">
+            <div class="command-name">${esc(c.name)}</div>
+            <div class="command-desc">${esc(c.description)}</div>
+            ${c.isMusic ? '<span class="module-badge">music</span>' : ''}
+            ${!c.globallyEnabled ? '<span class="global-off-note">globally off</span>' : ''}
+          </div>
+          <label class="toggle" title="${c.globallyEnabled ? 'Toggle for this server' : 'Globally disabled (admin only)'}">
+            <input type="checkbox" ${c.guildEnabled ? 'checked' : ''} ${!c.globallyEnabled ? 'disabled' : ''}
+                   onchange="handleGuildCmdToggle('${esc(d.id)}', '${esc(c.name)}', this)">
+            <span class="toggle-track"></span>
+          </label>
+        </div>`;
+      }).join('')}</div>`;
+    }
+    html += '</div>';
+
+    // Logs
+    html += `<div class="section"><div class="section-header"><span class="section-title">Recent Activity</span></div>`;
+    if (d.logs.length === 0) {
+      html += '<div class="empty">No command usage recorded yet</div>';
+    } else {
+      html += `<div class="logs-wrap"><table class="logs-table">
+        <thead><tr><th>Command</th><th>User</th><th>Time</th><th>Status</th></tr></thead>
+        <tbody>${d.logs.map(l => `<tr>
+          <td class="cmd-name">${esc(l.commandName)}</td>
+          <td>${esc(l.userName)}<span style="color:var(--muted);margin-left:4px;font-size:10px">${esc(l.userId)}</span></td>
+          <td style="color:var(--muted)">${fmtAgo(l.timestamp)}</td>
+          <td class="${l.success ? 'logs-success' : 'logs-fail'}">${l.success ? '✓' : '✗'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    }
+    html += '</div>';
+
+    document.getElementById('main-content').dataset.view = `guild-${d.id}`;
+    document.getElementById('main-content').innerHTML = html;
+  }
+
+  /* ── Event handlers ──────────────────────────────────────────────────── */
+  function handleGlobalMusicToggle() {
+    const el = document.getElementById('global-music-toggle');
+    el.disabled = true;
+    fetch('/api/features/music/toggle', { method: 'POST' })
+      .then(r => { if (r.status === 401) location.href = '/auth/discord'; })
+      .catch(console.error)
+      .finally(() => el.disabled = false);
+  }
+
+  function handleGlobalCmdToggle(name, inp) {
+    inp.disabled = true;
+    fetch(`/api/features/command/${encodeURIComponent(name)}/toggle`, { method: 'POST' })
+      .then(r => { if (r.status === 401) location.href = '/auth/discord'; })
+      .catch(console.error)
+      .finally(() => inp.disabled = false);
+  }
+
+  function handleGuildToggle(guildId) {
+    fetch(`/api/guilds/${encodeURIComponent(guildId)}/toggle`, { method: 'POST' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) { loadGuildDetail(guildId); loadGuilds(); } })
+      .catch(console.error);
+  }
+
+  function handleGuildMusicStop(guildId) {
+    fetch(`/api/guilds/${encodeURIComponent(guildId)}/music/stop`, { method: 'POST' })
+      .then(() => loadGuildDetail(guildId))
+      .catch(console.error);
+  }
+
+  function handleGuildCmdToggle(guildId, name, inp) {
+    inp.disabled = true;
+    fetch(`/api/guilds/${encodeURIComponent(guildId)}/commands/${encodeURIComponent(name)}/toggle`, { method: 'POST' })
+      .then(r => { if (r.status === 401) location.href = '/auth/discord'; })
+      .catch(console.error)
+      .finally(() => inp.disabled = false);
+  }
+
+  /* ── Formatting ──────────────────────────────────────────────────────── */
+  function fmtUptime(s) {
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m ${s % 60}s`;
+  }
+
+  function fmtDur(ms) {
+    if (!ms) return '—';
+    const s = Math.floor(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60);
+    if (h > 0) return `${h}:${p2(m % 60)}:${p2(s % 60)}`;
+    return `${m}:${p2(s % 60)}`;
+  }
+
+  function fmtAgo(epochSec) {
+    const diff = Math.floor(Date.now() / 1000) - epochSec;
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return `${Math.floor(diff / 86400)}d ago`;
+  }
+
+  function p2(n) { return String(n).padStart(2, '0'); }
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>

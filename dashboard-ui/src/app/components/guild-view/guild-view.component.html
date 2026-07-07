@@ -1,0 +1,135 @@
+@if (detail) {
+
+  <!-- ── Guild header ──────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="guild-header-card">
+    <mat-card-content class="guild-header-content">
+      <div class="guild-header-icon">
+        @if (detail.icon) { <img [src]="detail.icon" [alt]="detail.name"> }
+        @else { {{ detail.name.charAt(0).toUpperCase() }} }
+      </div>
+      <div class="guild-header-info">
+        <div class="guild-header-name">{{ detail.name }}</div>
+        <mat-chip-set>
+          @if (detail.enabled) {
+            <mat-chip class="chip-enabled">● Active</mat-chip>
+          } @else {
+            <mat-chip class="chip-disabled">● Disabled</mat-chip>
+          }
+        </mat-chip-set>
+      </div>
+      @if (auth.isAdmin) {
+        <button mat-stroked-button [class.btn-red]="detail.enabled" [class.btn-accent]="!detail.enabled"
+                (click)="toggleGuild()">
+          {{ detail.enabled ? 'Disable Server' : 'Enable Server' }}
+        </button>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Music ��───────────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Music</mat-card-title>
+      @if (detail.musicSession) {
+        <button mat-stroked-button class="btn-sm" (click)="stopMusic()">
+          <mat-icon>stop</mat-icon> Stop & Disconnect
+        </button>
+      }
+    </mat-card-header>
+    <mat-card-content>
+      @if (detail.musicSession; as s) {
+        <div class="session-track">{{ s.currentTrack ?? 'Unknown' }}</div>
+        <div class="session-meta">
+          <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
+          <mat-chip-set>
+            <mat-chip>{{ s.queueSize }} in queue</mat-chip>
+            @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
+          </mat-chip-set>
+        </div>
+        <div class="progress-bar-container">
+          <div class="fill" [style.width.%]="progressPct(s.positionMs, s.durationMs)"></div>
+        </div>
+      } @else {
+        <p class="text-muted no-data">No active music session</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Commands ─────────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Commands</mat-card-title>
+    </mat-card-header>
+    <mat-card-content>
+      @if (detail.commands.length > 0) {
+        <div class="cmd-grid">
+          @for (cmd of detail.commands; track trackByName(0, cmd)) {
+            <mat-card appearance="outlined" class="cmd-card"
+                      [class.cmd-dimmed]="!cmd.globallyEnabled || !cmd.guildEnabled">
+              <mat-card-content class="cmd-card-content">
+                <div class="cmd-info">
+                  <div class="cmd-name"><span class="text-accent">/</span>{{ cmd.name }}</div>
+                  <div class="cmd-desc text-muted">{{ cmd.description }}</div>
+                  @if (cmd.isMusic) { <span class="cmd-chip music">music</span> }
+                  @if (!cmd.globallyEnabled) { <span class="cmd-chip off">globally off</span> }
+                </div>
+                <mat-slide-toggle
+                  [checked]="cmd.guildEnabled"
+                  [disabled]="!cmd.globallyEnabled"
+                  [matTooltip]="!cmd.globallyEnabled ? 'Disabled globally by admin' : 'Toggle for this server'"
+                  (change)="toggleCommand(cmd, $event)">
+                </mat-slide-toggle>
+              </mat-card-content>
+            </mat-card>
+          }
+        </div>
+      } @else {
+        <p class="text-muted no-data">No commands registered yet</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Activity logs ─────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Recent Activity</mat-card-title>
+    </mat-card-header>
+    <mat-card-content class="logs-content">
+      @if (detail.logs.length > 0) {
+        <table mat-table [dataSource]="detail.logs" class="logs-table">
+          <ng-container matColumnDef="command">
+            <th mat-header-cell *matHeaderCellDef>Command</th>
+            <td mat-cell *matCellDef="let row">
+              <span class="text-accent">/</span>{{ row.commandName }}
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="user">
+            <th mat-header-cell *matHeaderCellDef>User</th>
+            <td mat-cell *matCellDef="let row">
+              {{ row.userName }}<span class="user-id text-muted"> {{ row.userId }}</span>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="time">
+            <th mat-header-cell *matHeaderCellDef>Time</th>
+            <td mat-cell *matCellDef="let row" class="text-muted">{{ timeAgo(row.timestamp) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let row">
+              <mat-icon [class.text-green]="row.success" [class.text-red]="!row.success" class="status-icon">
+                {{ row.success ? 'check_circle' : 'cancel' }}
+              </mat-icon>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="logColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: logColumns;"></tr>
+        </table>
+      } @else {
+        <p class="text-muted no-data">No command usage recorded yet</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+} @else {
+  <div class="empty-state">Loading server details…</div>
+}

@@ -1,0 +1,30 @@
+<configuration>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Our code -->
+    <logger name="music" level="DEBUG"/>
+    <logger name="command" level="DEBUG"/>
+    <logger name="config" level="DEBUG"/>
+    <logger name="NadeshikoBase" level="DEBUG"/>
+    <logger name="NadeshikoBot" level="DEBUG"/>
+
+    <!-- Kord internals: suppress the noisy rate-limit / dispatcher debug spam -->
+    <logger name="dev.kord.gateway.ratelimit" level="WARN"/>
+    <logger name="dev.kord.rest.ratelimit" level="WARN"/>
+    <logger name="dev.kord.rest.json.request" level="WARN"/>
+    <!-- Kord's Ktor HTTP client rate limiter (logged as "[R]:[KTOR]:[...]") -->
+    <logger name="[R]:[KTOR]:[ExclusionRequestRateLimiter]" level="WARN"/>
+
+    <!-- Lavakord node request/response debug chatter -->
+    <logger name="dev.schlaubi.lavakord.audio.internal" level="INFO"/>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT" />
+    </root>
+
+</configuration>
