@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh *)",
+      "WebFetch(domain:*)",
+      "Bash(curl *)",
+      "Bash(python3 *)",
+      "Bash(bun *)",
+      "Bash(bunx *)",
+      "Bash(java *)",
+      "Bash(./gradlew *)",
+      "Bash(jar *)",
+      "Bash(xargs *)",
+      "Bash(find *)",
+      "Bash(javap *)"
+    ]
+  }
+}
