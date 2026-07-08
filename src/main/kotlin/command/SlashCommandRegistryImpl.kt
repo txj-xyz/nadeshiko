@@ -1,6 +1,7 @@
 package command
 
 import NadeshikoBot
+import dashboard.BanRegistry
 import dashboard.CommandUsageLog
 import dashboard.FeatureRegistry
 import dashboard.GuildRegistry
@@ -19,6 +20,7 @@ class SlashCommandRegistryImpl(
     private val featureRegistry: FeatureRegistry,
     private val guildRegistry: GuildRegistry,
     private val usageLog: CommandUsageLog,
+    private val banRegistry: BanRegistry,
 ) : ISlashCommandProvider, ISlashCommandHandler {
     private val logger = LoggerFactory.getLogger(SlashCommandRegistryImpl::class.java)
     private val commandMap: Map<String, ISlashCommand> = commands.associateBy { it.name }
@@ -61,6 +63,12 @@ class SlashCommandRegistryImpl(
 
         val guildId: Snowflake? = (interaction as? GuildChatInputCommandInteraction)?.guildId
 
+        // User banned from the bot by admin
+        if (banRegistry.isBanned(interaction.user.id.toString())) {
+            interaction.deferEphemeralResponse().respond { content = "You are banned from using this bot." }
+            return
+        }
+
         // Guild disabled by admin
         if (guildId != null && !guildRegistry.isGuildEnabled(guildId)) {
             interaction.deferEphemeralResponse().respond { content = "This bot is currently disabled in this server." }
@@ -87,16 +95,16 @@ class SlashCommandRegistryImpl(
 
         val userId = interaction.user.id.toString()
         val userName = runCatching { interaction.user.username }.getOrDefault("unknown")
-        usageLog.record(
-            UsageEntry(
-                commandName = command.name,
-                userId = userId,
-                userName = userName,
-                guildId = guildId?.toString() ?: "dm",
-                timestamp = Clock.System.now(),
-                success = true,
-            )
+        val entry = UsageEntry(
+            commandName = command.name,
+            userId = userId,
+            userName = userName,
+            guildId = guildId?.toString() ?: "dm",
+            timestamp = Clock.System.now(),
+            success = true,
         )
+        usageLog.record(entry)
+        impl.webhookLogger.notify(entry)
 
         logger.debug("[{}] /{} by {}", guildId, command.name, userName)
         command.execute(bot = impl, interaction = interaction)

@@ -10,6 +10,15 @@ class FeatureRegistry {
     var musicEnabled: Boolean = true
         private set
 
+    /** Global Discord webhook URL that receives command-usage logs for the whole bot. */
+    @Volatile
+    var logWebhook: String? = null
+        private set
+
+    fun setLogWebhook(url: String?) {
+        logWebhook = url?.takeUnless { it.isBlank() }
+    }
+
     fun initCommands(names: Set<String>) {
         allCommands = names
     }

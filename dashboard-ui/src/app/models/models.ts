@@ -48,8 +48,16 @@ export interface GuildDetailResponse {
   icon: string | null;
   enabled: boolean;
   musicSession: GuildMusicSessionInfo | null;
+  queue: QueueTrack[];
   commands: GuildCommandState[];
   logs: GuildLogEntry[];
+}
+
+export interface QueueTrack {
+  title: string;
+  author: string | null;
+  durationMs: number;
+  artworkUrl: string | null;
 }
 
 export interface GuildCommandState {
@@ -72,3 +80,6 @@ export interface ToggleMusicResponse { musicEnabled: boolean; }
 export interface ToggleCommandResponse { name: string; enabled: boolean; }
 export interface GuildToggleResponse { id: string; enabled: boolean; }
 export interface GuildCommandToggleResponse { name: string; guildEnabled: boolean; }
+export interface PauseResponse { isPaused: boolean; }
+export interface BanListResponse { bannedUserIds: string[]; }
+export interface WebhookResponse { url: string | null; }

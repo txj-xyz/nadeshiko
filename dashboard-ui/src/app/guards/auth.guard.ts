@@ -1,15 +1,13 @@
 import { inject } from '@angular/core';
-import { CanActivateFn } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
-import { map, catchError, of } from 'rxjs';
+import { CanActivateFn, Router } from '@angular/router';
+import { map } from 'rxjs';
+import { AuthService } from '../services/auth.service';
 
 export const authGuard: CanActivateFn = () => {
-  const http = inject(HttpClient);
-  return http.get('/api/me').pipe(
-    map(() => true),
-    catchError(() => {
-      window.location.href = '/auth/discord';
-      return of(false);
-    })
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (auth.user) return true;
+  return auth.loadUser$().pipe(
+    map(user => user ? true : router.createUrlTree(['/'])),
   );
 };

@@ -35,6 +35,19 @@ class GuildMusicManager(
         _queue.clear()
     }
 
+    /**
+     * Removes the track at [index] in the queue. Returns the removed track,
+     * or null if the index is out of bounds.
+     */
+    fun removeAt(index: Int): Track? = synchronized(_queue) {
+        val list = _queue.toMutableList()
+        if (index !in list.indices) return null
+        val removed = list.removeAt(index)
+        _queue.clear()
+        list.forEach { _queue.offer(it) }
+        removed
+    }
+
     suspend fun playNext(): Boolean {
         val next = _queue.poll() ?: return false
         player.playTrack(next)

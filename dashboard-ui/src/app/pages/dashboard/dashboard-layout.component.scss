@@ -60,23 +60,66 @@
   white-space: nowrap;
 }
 
-.status-dot-icon {
-  font-size: 10px;
-  width: 10px;
-  height: 10px;
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  align-self: center;
+
+  &.dot-on  { background: var(--dc-green); }
+  &.dot-off { background: var(--dc-red); }
+}
+
+.invite-ext-icon {
+  font-size: 12px;
+  align-self: center;
 }
 
 .nav-active {
   background: rgba(88, 101, 242, 0.15) !important;
   color: #fff !important;
-  .mat-icon { color: var(--dc-accent) !important; }
 }
 
 // Toolbar
 mat-toolbar {
   height: 48px;
   min-height: 48px;
-  padding: 0 16px;
+  padding: 0 16px 0 0;
+}
+
+.top-tabs {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+
+.top-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dc-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+
+  i {
+    font-size: 14px;
+  }
+
+  &:hover {
+    color: var(--dc-text);
+  }
+
+  &.tab-active {
+    color: #fff;
+    border-bottom-color: var(--dc-accent);
+
+    i { color: var(--dc-accent); }
+  }
 }
 
 .toolbar-spacer { flex: 1; }
@@ -98,6 +141,17 @@ mat-toolbar {
   font-size: 13px;
   font-weight: 500;
   color: var(--dc-text);
+}
+
+.admin-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: rgba(88, 101, 242, 0.2);
+  color: var(--dc-accent);
+  border-radius: 3px;
+  padding: 2px 6px;
 }
 
 // Content

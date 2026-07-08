@@ -3,7 +3,6 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
 import { MatCardModule } from '@angular/material/card';
-import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSlideToggleModule, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatDividerModule } from '@angular/material/divider';
@@ -13,13 +12,13 @@ import { MatTableModule } from '@angular/material/table';
 import { AuthService } from '../../services/auth.service';
 import { ApiService } from '../../services/api.service';
 import { StatsService } from '../../services/stats.service';
-import { GuildDetailResponse, GuildCommandState, GuildLogEntry } from '../../models/models';
+import { GuildDetailResponse, GuildCommandState, GuildLogEntry, QueueTrack } from '../../models/models';
 
 @Component({
   selector: 'app-guild-view',
   standalone: true,
   imports: [
-    MatCardModule, MatIconModule, MatButtonModule, MatSlideToggleModule,
+    MatCardModule, MatButtonModule, MatSlideToggleModule,
     MatDividerModule, MatChipsModule, MatTooltipModule, MatTableModule,
   ],
   templateUrl: './guild-view.component.html',
@@ -74,6 +73,37 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     this.api.stopGuildMusic(this.guildId).subscribe();
   }
 
+  pauseMusic(): void {
+    this.api.pauseGuildMusic(this.guildId).subscribe({
+      next: r => {
+        if (this.detail?.musicSession) {
+          this.detail = {
+            ...this.detail,
+            musicSession: { ...this.detail.musicSession, isPaused: r.isPaused },
+          };
+        }
+      },
+    });
+  }
+
+  skipTrack(): void {
+    this.api.skipGuildMusic(this.guildId).subscribe();
+  }
+
+  removeQueueTrack(index: number): void {
+    this.api.removeQueueTrack(this.guildId, index).subscribe({
+      next: () => {
+        if (this.detail) {
+          this.detail = {
+            ...this.detail,
+            queue: this.detail.queue.filter((_, i) => i !== index),
+          };
+        }
+      },
+    });
+  }
+
+
   toggleCommand(cmd: GuildCommandState, event: MatSlideToggleChange): void {
     event.source.disabled = true;
     this.api.toggleGuildCommand(this.guildId, cmd.name).subscribe({
@@ -119,6 +149,7 @@ export class GuildViewComponent implements OnInit, OnDestroy {
 
   trackByName(_: number, c: GuildCommandState): string { return c.name; }
   trackByIdx(i: number, _: GuildLogEntry): number { return i; }
+  trackByQueueIdx(i: number, _: QueueTrack): number { return i; }
 }
 
 function pad(n: number): string { return String(n).padStart(2, '0'); }

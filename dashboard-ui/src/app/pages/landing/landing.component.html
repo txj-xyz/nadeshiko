@@ -1,0 +1,177 @@
+<div class="landing">
+
+  <!-- ── Nav ───────────────────────────────────────────────────────────── -->
+  <nav class="landing-nav">
+    <div class="nav-logo">
+      <span class="logo-blossom">🌸</span>
+      <span class="logo-text">Nadeshiko</span>
+    </div>
+    <div class="nav-actions">
+      @if (user$ | async; as user) {
+        <span class="nav-user">{{ user.username }}</span>
+        <a mat-flat-button routerLink="/dashboard" class="btn-blurple">Dashboard</a>
+      } @else {
+        <a mat-flat-button href="/auth/discord" class="btn-blurple">Login with Discord</a>
+      }
+    </div>
+  </nav>
+
+  <!-- ── Hero ──────────────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="hero-content">
+      <div class="hero-badge">
+        <i class="fa-solid fa-music badge-icon"></i>
+        Discord Music Bot
+      </div>
+      <h1 class="hero-title">
+        Your Server's Perfect
+        <span class="gradient-text">Music Companion</span>
+      </h1>
+      <p class="hero-desc">
+        Play, queue, and control music in your Discord server.
+        Manage everything from a powerful per-server dashboard — built for both
+        server admins and the bot owner.
+      </p>
+      <div class="hero-ctas">
+        @if (user$ | async; as user) {
+          <a mat-flat-button routerLink="/dashboard" class="cta-primary">
+            <i class="fa-solid fa-table-columns"></i>
+            Go to Dashboard
+          </a>
+        } @else {
+          <a mat-flat-button href="/auth/discord" class="cta-primary">
+            <i class="fa-brands fa-discord"></i>
+            Login with Discord
+          </a>
+          @if (inviteUrl$ | async; as url) {
+            <a mat-stroked-button [href]="url" target="_blank" rel="noopener" class="cta-secondary">
+              <i class="fa-solid fa-plus"></i>
+              Add to Server
+            </a>
+          }
+        }
+      </div>
+    </div>
+
+    <!-- Mock player card -->
+    <div class="hero-visual" aria-hidden="true">
+      <div class="player-card">
+        <div class="player-header">
+          <span class="player-label">Now Playing</span>
+          <span class="player-live">LIVE</span>
+        </div>
+        <div class="player-artwork">
+          <i class="fa-solid fa-music artwork-icon"></i>
+        </div>
+        <div class="player-track">Lofi Hip Hop Mix</div>
+        <div class="player-artist">lofi.radio</div>
+        <div class="player-progress">
+          <div class="player-bar"><div class="player-fill" style="width: 58%"></div></div>
+          <div class="player-times"><span>2:14</span><span>3:50</span></div>
+        </div>
+        <div class="player-controls">
+          <i class="fa-solid fa-backward-step ctrl"></i>
+          <div class="ctrl-play"><i class="fa-solid fa-pause"></i></div>
+          <i class="fa-solid fa-forward-step ctrl"></i>
+          <i class="fa-solid fa-list ctrl ctrl-sm"></i>
+        </div>
+        <div class="player-queue">
+          <div class="queue-item">Next: Chill Beats Vol. 2</div>
+          <div class="queue-item muted">3 more in queue</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Features ──────────────────────────────────────────────────────── -->
+  <section class="features">
+    <h2 class="features-title">Everything you need</h2>
+    <p class="features-subtitle">Designed for Discord servers of all sizes</p>
+
+    <div class="features-grid">
+      <div class="feature-card">
+        <div class="feature-icon-wrap">
+          <i class="fa-solid fa-music"></i>
+        </div>
+        <h3>Music Playback</h3>
+        <p>Play music from YouTube and more. Full queue management with skip, pause, and stop controls.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon-wrap">
+          <i class="fa-solid fa-sliders"></i>
+        </div>
+        <h3>Per-Server Config</h3>
+        <p>Enable or disable commands per server. Server admins control what's available in their community.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon-wrap">
+          <i class="fa-solid fa-table-columns"></i>
+        </div>
+        <h3>Powerful Dashboard</h3>
+        <p>Manage everything from one place. Real-time player controls, command management, and live activity logs.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon-wrap">
+          <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <h3>Role-Based Access</h3>
+        <p>Server admins manage their own guild. The bot owner retains global control over modules and commands.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── How it works ──────────────────────────────────────────────────── -->
+  <section class="how-it-works">
+    <h2 class="features-title">Get started in minutes</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <h3>Add to Server</h3>
+        <p>Invite Nadeshiko to your Discord server with the required permissions.</p>
+      </div>
+      <div class="step-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <h3>Login to Dashboard</h3>
+        <p>Sign in with Discord to access your personalized dashboard.</p>
+      </div>
+      <div class="step-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <h3>Configure &amp; Play</h3>
+        <p>Set up commands, enable music, and start playing.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CTA Banner ────────────────────────────────────────────────────── -->
+  <section class="cta-banner">
+    <h2>Ready to bring music to your server?</h2>
+    <div class="hero-ctas">
+      @if (user$ | async; as user) {
+        <a mat-flat-button routerLink="/dashboard" class="cta-primary">Go to Dashboard</a>
+      } @else {
+        <a mat-flat-button href="/auth/discord" class="cta-primary">
+          <i class="fa-brands fa-discord"></i>
+          Login with Discord
+        </a>
+        @if (inviteUrl$ | async; as url) {
+          <a mat-stroked-button [href]="url" target="_blank" rel="noopener" class="cta-secondary">
+            <i class="fa-solid fa-plus"></i>
+            Add to Server
+          </a>
+        }
+      }
+    </div>
+  </section>
+
+  <!-- ── Footer ────────────────────────────────────────────────────────── -->
+  <footer class="landing-footer">
+    <div class="footer-logo">
+      <span class="logo-blossom">🌸</span>
+      <span class="logo-text">Nadeshiko</span>
+    </div>
+    <p class="footer-copy">Open source Discord music bot</p>
+  </footer>
+
+</div>

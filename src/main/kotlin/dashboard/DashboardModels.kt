@@ -121,8 +121,17 @@ data class GuildDetailResponse(
     val icon: String?,
     val enabled: Boolean,
     val musicSession: GuildMusicSessionInfo?,
+    val queue: List<QueueTrackInfo> = emptyList(),
     val commands: List<GuildCommandState>,
     val logs: List<GuildLogEntry>,
+)
+
+@Serializable
+data class QueueTrackInfo(
+    val title: String,
+    val author: String?,
+    val durationMs: Long,
+    val artworkUrl: String?,
 )
 
 @Serializable
@@ -148,3 +157,15 @@ data class GuildToggleResponse(val id: String, val enabled: Boolean)
 
 @Serializable
 data class GuildCommandToggleResponse(val name: String, val guildEnabled: Boolean)
+
+@Serializable
+data class PauseResponse(val isPaused: Boolean)
+
+@Serializable
+data class BanListResponse(val bannedUserIds: List<String>)
+
+@Serializable
+data class WebhookUpdateRequest(val url: String? = null)
+
+@Serializable
+data class WebhookResponse(val url: String?)

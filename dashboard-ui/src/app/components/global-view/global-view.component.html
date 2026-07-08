@@ -4,7 +4,7 @@
   <div class="stat-grid">
     <mat-card appearance="outlined">
       <mat-card-content class="stat-card-content">
-        <mat-icon class="stat-icon text-accent">timer</mat-icon>
+        <i class="fa-solid fa-clock stat-icon text-accent"></i>
         <div>
           <div class="stat-value">{{ uptimeLabel }}</div>
           <div class="stat-label">Uptime</div>
@@ -13,7 +13,7 @@
     </mat-card>
     <mat-card appearance="outlined">
       <mat-card-content class="stat-card-content">
-        <mat-icon class="stat-icon text-accent">home</mat-icon>
+        <i class="fa-solid fa-server stat-icon text-accent"></i>
         <div>
           <div class="stat-value">{{ stats.guildCount }}</div>
           <div class="stat-label">Servers</div>
@@ -22,7 +22,7 @@
     </mat-card>
     <mat-card appearance="outlined">
       <mat-card-content class="stat-card-content">
-        <mat-icon class="stat-icon text-accent">music_note</mat-icon>
+        <i class="fa-solid fa-music stat-icon text-accent"></i>
         <div>
           <div class="stat-value">{{ stats.activeMusicSessions }}</div>
           <div class="stat-label">Active Sessions</div>
@@ -30,6 +30,45 @@
       </mat-card-content>
     </mat-card>
   </div>
+
+  <!-- ── Bot servers (all guilds the bot is in) ────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Bot Servers</mat-card-title>
+      <span class="card-header-note text-muted">Every server the bot is in — click to manage</span>
+    </mat-card-header>
+    <mat-card-content>
+      @if (botGuilds.length > 0) {
+        <div class="admin-guild-grid">
+          @for (g of botGuilds; track g.id) {
+            <a class="admin-guild-card" [routerLink]="['/admin/guild', g.id]">
+              <div class="admin-guild-icon">
+                @if (g.icon) {
+                  <img [src]="g.icon" [alt]="g.name">
+                } @else {
+                  <span>{{ g.name.charAt(0).toUpperCase() }}</span>
+                }
+              </div>
+              <div class="admin-guild-info">
+                <div class="admin-guild-name">{{ g.name }}</div>
+                <div class="admin-guild-meta">
+                  <span class="guild-status-dot"
+                        [class.dot-on]="g.enabled" [class.dot-off]="!g.enabled"></span>
+                  <span class="text-muted">{{ g.enabled ? 'Active' : 'Disabled' }}</span>
+                  @if (g.hasMusic) {
+                    <i class="fa-solid fa-music text-accent" matTooltip="Music playing"></i>
+                  }
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-muted"></i>
+            </a>
+          }
+        </div>
+      } @else {
+        <p class="text-muted no-data">The bot isn't in any servers yet</p>
+      }
+    </mat-card-content>
+  </mat-card>
 
   <!-- ── Music module ──────────────────────────────────────────────── -->
   <mat-card appearance="outlined" class="section-card">
@@ -102,6 +141,67 @@
         </div>
       } @else {
         <p class="text-muted no-data">No commands registered yet</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Global log webhook ────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Log Webhook</mat-card-title>
+      <span class="card-header-note text-muted">All command usage across every server is sent here</span>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="webhook-row">
+        <input #webhookInput class="webhook-input" type="url"
+               placeholder="https://discord.com/api/webhooks/…"
+               [value]="logWebhook ?? ''">
+        <button mat-stroked-button class="btn-sm" [disabled]="webhookSaving"
+                (click)="saveWebhook(webhookInput.value)">
+          {{ webhookSaved ? 'Saved ✓' : 'Save' }}
+        </button>
+        @if (logWebhook) {
+          <button mat-stroked-button class="btn-sm btn-red-ghost" [disabled]="webhookSaving"
+                  (click)="webhookInput.value = ''; saveWebhook('')">
+            Clear
+          </button>
+        }
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <!-- ── Banned users ──────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Banned Users</mat-card-title>
+      <span class="card-header-note text-muted">Banned users cannot use any bot commands</span>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="ban-input-row">
+        <input #banInput class="ban-input" [class.input-error]="banInputError"
+               type="text" placeholder="Discord user ID (e.g. 1038961674784354314)"
+               (keyup.enter)="banUser(banInput.value); banInput.value = ''">
+        <button mat-stroked-button class="btn-sm"
+                (click)="banUser(banInput.value); banInput.value = ''">
+          <i class="fa-solid fa-ban"></i> Ban
+        </button>
+      </div>
+      @if (banInputError) {
+        <p class="ban-error text-red">Enter a valid Discord user ID (15–21 digits)</p>
+      }
+      @if (bannedUserIds.length > 0) {
+        <mat-chip-set class="ban-chips">
+          @for (id of bannedUserIds; track id) {
+            <mat-chip class="chip-banned" [removable]="true" (removed)="unbanUser(id)">
+              {{ id }}
+              <button matChipRemove matTooltip="Unban">
+                <i class="fa-solid fa-circle-xmark"></i>
+              </button>
+            </mat-chip>
+          }
+        </mat-chip-set>
+      } @else {
+        <p class="text-muted no-data">No banned users</p>
       }
     </mat-card-content>
   </mat-card>

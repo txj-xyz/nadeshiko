@@ -9,10 +9,12 @@ import command.commands.music.PlayCommand
 import command.commands.music.QueueCommand
 import command.commands.music.SkipCommand
 import command.commands.music.StopCommand
+import dashboard.BanRegistry
 import dashboard.CommandUsageLog
 import dashboard.DashboardServer
 import dashboard.FeatureRegistry
 import dashboard.GuildRegistry
+import dashboard.WebhookLogger
 import dev.kord.core.event.interaction.ChatInputCommandInteractionCreateEvent
 import dev.kord.core.on
 import kotlin.time.Clock
@@ -33,6 +35,8 @@ class NadeshikoBot : NadeshikoBase() {
     val featureRegistry = FeatureRegistry()
     val guildRegistry = GuildRegistry()
     val usageLog = CommandUsageLog()
+    val banRegistry = BanRegistry()
+    val webhookLogger = WebhookLogger(featureRegistry)
     val startTime: Instant = Clock.System.now()
 
     override suspend fun afterConfiguration() {
@@ -53,7 +57,21 @@ class NadeshikoBot : NadeshikoBase() {
         }
     }
 
+    @Volatile
+    private var initialized = false
+
     override suspend fun afterReady() {
+        // ReadyEvent fires on every gateway reconnect — only initialize once.
+        // Re-running would create a duplicate MusicModule (orphaning live
+        // sessions) and re-register every global command against Discord's
+        // rate-limited bucket, delaying interaction responses past the 3s
+        // deadline ("Unknown interaction" 404s).
+        if (initialized) {
+            logger.info("Gateway reconnected — skipping re-initialization")
+            return
+        }
+        initialized = true
+
         val commands = buildList<ISlashCommand> {
             add(PingCommand())
             add(HelpCommand())
@@ -70,7 +88,7 @@ class NadeshikoBot : NadeshikoBase() {
         }
         featureRegistry.initCommands(commands.map { it.name }.toSet())
         logger.debug("Loaded {} commands (music: {})", commands.size, rawConfig.music.enabled)
-        registry = SlashCommandRegistryImpl(this, commands, featureRegistry, guildRegistry, usageLog)
+        registry = SlashCommandRegistryImpl(this, commands, featureRegistry, guildRegistry, usageLog, banRegistry)
         registry.registerAllGlobal()
     }
 

@@ -1,0 +1,172 @@
+.home-header {
+  margin-bottom: 32px;
+}
+
+.welcome-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #fff;
+  margin: 0 0 6px;
+}
+
+.welcome-sub {
+  font-size: 14px;
+  margin: 0;
+}
+
+.home-section {
+  margin-bottom: 40px;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--dc-muted);
+  margin: 0 0 12px;
+
+  i {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.section-desc {
+  font-size: 13px;
+  margin: -8px 0 12px;
+}
+
+.guild-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.guild-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--dc-surface);
+  border: 1px solid var(--dc-border);
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--dc-text);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+
+  &:hover {
+    border-color: var(--dc-accent);
+    background: var(--dc-surface2);
+  }
+
+  &.guild-card-invite:hover {
+    border-color: rgba(88,101,242,0.5);
+  }
+}
+
+.guild-card-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--dc-surface2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  overflow: hidden;
+  flex-shrink: 0;
+
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+
+  &.invite-icon {
+    background: rgba(88, 101, 242, 0.15);
+    border: 1px dashed rgba(88,101,242,0.4);
+  }
+}
+
+.guild-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.guild-card-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.invite-label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.guild-card-arrow {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+// Chips
+.chip-enabled {
+  background: rgba(35,165,90,0.15) !important;
+  color: var(--dc-green) !important;
+  font-size: 10px !important;
+}
+
+.chip-disabled {
+  background: rgba(242,63,66,0.1) !important;
+  color: var(--dc-red) !important;
+  font-size: 10px !important;
+}
+
+.chip-music {
+  background: rgba(88,101,242,0.15) !important;
+  color: var(--dc-accent) !important;
+  font-size: 10px !important;
+}
+
+.chip-icon {
+  font-size: 12px !important;
+  width: 12px !important;
+  height: 12px !important;
+  margin-right: 2px;
+}
+
+// Empty state
+.empty-state {
+  text-align: center;
+  padding: 60px 24px;
+
+  .empty-icon {
+    font-size: 48px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 16px;
+  }
+
+  p {
+    font-size: 14px;
+    max-width: 400px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+}

@@ -1,0 +1,82 @@
+@if (user$ | async; as user) {
+  <div class="home-header">
+    <h1 class="welcome-title">Welcome back, <span class="text-accent">{{ user.username }}</span></h1>
+    <p class="welcome-sub text-muted">Select a server from the sidebar or from the cards below to manage it.</p>
+  </div>
+}
+
+<!-- Bot Servers -->
+@if ((botGuilds$ | async)?.length) {
+  <section class="home-section">
+    <h2 class="section-heading">
+      <i class="fa-solid fa-server"></i>
+      Your Servers
+    </h2>
+    <div class="guild-grid">
+      @for (g of botGuilds$ | async; track g.id) {
+        <a mat-card class="guild-card" [routerLink]="['/dashboard/guild', g.id]">
+          <div class="guild-card-icon">
+            @if (g.icon) {
+              <img [src]="g.icon" [alt]="g.name">
+            } @else {
+              <span>{{ g.name.charAt(0).toUpperCase() }}</span>
+            }
+          </div>
+          <div class="guild-card-info">
+            <div class="guild-card-name">{{ g.name }}</div>
+            <mat-chip-set>
+              @if (g.enabled) {
+                <mat-chip class="chip-enabled">● Active</mat-chip>
+              } @else {
+                <mat-chip class="chip-disabled">● Disabled</mat-chip>
+              }
+              @if (g.hasMusic) {
+                <mat-chip class="chip-music">
+                  <i class="fa-solid fa-music chip-icon"></i>
+                  Playing
+                </mat-chip>
+              }
+            </mat-chip-set>
+          </div>
+          <i class="fa-solid fa-chevron-right guild-card-arrow text-muted"></i>
+        </a>
+      }
+    </div>
+  </section>
+}
+
+<!-- Invite Servers -->
+@if ((inviteGuilds$ | async)?.length) {
+  <section class="home-section">
+    <h2 class="section-heading">
+      <i class="fa-solid fa-circle-plus"></i>
+      Invite Bot
+    </h2>
+    <p class="section-desc text-muted">Add Nadeshiko to servers where you have permission.</p>
+    <div class="guild-grid">
+      @for (g of inviteGuilds$ | async; track g.id) {
+        <a mat-card class="guild-card guild-card-invite" [href]="g.inviteUrl!" target="_blank" rel="noopener">
+          <div class="guild-card-icon invite-icon">
+            @if (g.icon) {
+              <img [src]="g.icon" [alt]="g.name">
+            } @else {
+              <span>{{ g.name.charAt(0).toUpperCase() }}</span>
+            }
+          </div>
+          <div class="guild-card-info">
+            <div class="guild-card-name">{{ g.name }}</div>
+            <span class="invite-label text-accent">Add Nadeshiko</span>
+          </div>
+          <i class="fa-solid fa-arrow-up-right-from-square guild-card-arrow text-accent"></i>
+        </a>
+      }
+    </div>
+  </section>
+}
+
+@if (!(botGuilds$ | async)?.length && !(inviteGuilds$ | async)?.length) {
+  <div class="empty-state">
+    <i class="fa-solid fa-server empty-icon text-muted"></i>
+    <p class="text-muted">No servers found. Make sure you have the Manage Server permission in at least one server where the bot is present.</p>
+  </div>
+}

@@ -5,6 +5,7 @@ import {
   MeResponse, BotStats, GuildListItem, GuildDetailResponse,
   ToggleMusicResponse, ToggleCommandResponse,
   GuildToggleResponse, GuildCommandToggleResponse,
+  PauseResponse, BanListResponse, WebhookResponse,
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -21,6 +22,10 @@ export class ApiService {
 
   getGuilds(): Observable<GuildListItem[]> {
     return this.http.get<GuildListItem[]>('/api/guilds');
+  }
+
+  getAdminGuilds(): Observable<GuildListItem[]> {
+    return this.http.get<GuildListItem[]>('/api/admin/guilds');
   }
 
   getGuildDetail(id: string): Observable<GuildDetailResponse> {
@@ -47,5 +52,41 @@ export class ApiService {
     return this.http.post<GuildCommandToggleResponse>(
       `/api/guilds/${guildId}/commands/${name}/toggle`, null
     );
+  }
+
+  getInviteUrl(): Observable<{ url: string }> {
+    return this.http.get<{ url: string }>('/api/config/invite');
+  }
+
+  pauseGuildMusic(id: string): Observable<PauseResponse> {
+    return this.http.post<PauseResponse>(`/api/guilds/${id}/music/pause`, null);
+  }
+
+  skipGuildMusic(id: string): Observable<unknown> {
+    return this.http.post(`/api/guilds/${id}/music/skip`, null);
+  }
+
+  removeQueueTrack(id: string, index: number): Observable<unknown> {
+    return this.http.delete(`/api/guilds/${id}/music/queue/${index}`);
+  }
+
+  getGlobalWebhook(): Observable<WebhookResponse> {
+    return this.http.get<WebhookResponse>('/api/admin/webhook');
+  }
+
+  setGlobalWebhook(url: string | null): Observable<WebhookResponse> {
+    return this.http.put<WebhookResponse>('/api/admin/webhook', { url });
+  }
+
+  getBans(): Observable<BanListResponse> {
+    return this.http.get<BanListResponse>('/api/admin/bans');
+  }
+
+  banUser(userId: string): Observable<BanListResponse> {
+    return this.http.put<BanListResponse>(`/api/admin/bans/${userId}`, null);
+  }
+
+  unbanUser(userId: string): Observable<BanListResponse> {
+    return this.http.delete<BanListResponse>(`/api/admin/bans/${userId}`);
   }
 }

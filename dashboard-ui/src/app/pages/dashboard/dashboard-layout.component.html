@@ -8,29 +8,19 @@
       <span class="logo-text">Nadeshiko</span>
     </div>
 
-    <mat-nav-list>
-      <a mat-list-item routerLink="/global" routerLinkActive="nav-active">
-        <mat-icon matListItemIcon>public</mat-icon>
-        <span matListItemTitle>Global</span>
-      </a>
-    </mat-nav-list>
-
-    <mat-divider />
-
     @if ((botGuilds$ | async)?.length) {
       <p class="section-label">Servers</p>
       <mat-nav-list>
         @for (g of botGuilds$ | async; track g.id) {
-          <a mat-list-item [routerLink]="['/guild', g.id]" routerLinkActive="nav-active">
+          <a mat-list-item [routerLink]="['/dashboard/guild', g.id]" routerLinkActive="nav-active">
             <div matListItemIcon class="guild-avatar">
               @if (g.icon) { <img [src]="g.icon" [alt]="g.name"> }
               @else { {{ g.name.charAt(0).toUpperCase() }} }
             </div>
             <span matListItemTitle class="guild-name-text">{{ g.name }}</span>
-            <mat-icon matListItemMeta [class.text-green]="g.enabled" [class.text-red]="!g.enabled"
-                      [matTooltip]="g.enabled ? 'Active' : 'Disabled'" class="status-dot-icon">
-              circle
-            </mat-icon>
+            <span matListItemMeta class="status-dot"
+                  [class.dot-on]="g.enabled" [class.dot-off]="!g.enabled"
+                  [matTooltip]="g.enabled ? 'Active' : 'Disabled'"></span>
           </a>
         }
       </mat-nav-list>
@@ -47,7 +37,7 @@
               @else { {{ g.name.charAt(0).toUpperCase() }} }
             </div>
             <span matListItemTitle class="guild-name-text">{{ g.name }}</span>
-            <mat-icon matListItemMeta class="text-muted">open_in_new</mat-icon>
+            <i matListItemMeta class="fa-solid fa-arrow-up-right-from-square text-muted invite-ext-icon"></i>
           </a>
         }
       </mat-nav-list>
@@ -58,20 +48,32 @@
   <!-- ── Main ────────────────────────────────────────────────────────── -->
   <mat-sidenav-content>
     <mat-toolbar>
+      <nav class="top-tabs">
+        <a class="top-tab" routerLink="/dashboard" routerLinkActive="tab-active">
+          <i class="fa-solid fa-server"></i>
+          Servers
+        </a>
+        @if (isAdmin$ | async) {
+          <a class="top-tab" routerLink="/admin" routerLinkActive="tab-active">
+            <i class="fa-solid fa-user-shield"></i>
+            Admin
+          </a>
+        }
+      </nav>
       <span class="toolbar-spacer"></span>
       <div class="toolbar-right">
-        <mat-icon
-          [class.text-green]="connected$ | async"
-          [class.text-red]="!(connected$ | async)"
-          [matTooltip]="(connected$ | async) ? 'Live' : 'Reconnecting…'"
-          style="font-size:10px;width:10px;height:10px">
-          circle
-        </mat-icon>
+        <span class="status-dot"
+              [class.dot-on]="connected$ | async"
+              [class.dot-off]="!(connected$ | async)"
+              [matTooltip]="(connected$ | async) ? 'Live' : 'Reconnecting…'"></span>
         @if (user$ | async; as user) {
           @if (user.avatar) {
             <img class="user-avatar" [src]="avatarUrl(user)" [alt]="user.username">
           }
           <span class="username-label">{{ user.username }}</span>
+          @if (user.isAdmin) {
+            <span class="admin-badge">Admin</span>
+          }
         }
         <a mat-stroked-button href="/auth/logout">Logout</a>
       </div>

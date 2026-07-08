@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable, of } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 import { ApiService } from './api.service';
 import { MeResponse } from '../models/models';
 
@@ -10,13 +11,18 @@ export class AuthService {
 
   constructor(private api: ApiService) {}
 
+  loadUser$(): Observable<MeResponse | null> {
+    return this.api.getMe().pipe(
+      tap(user => this.userSubject.next(user)),
+      catchError(() => {
+        this.userSubject.next(null);
+        return of(null);
+      }),
+    );
+  }
+
   loadUser(): void {
-    this.api.getMe().subscribe({
-      next: user => this.userSubject.next(user),
-      error: () => {
-        window.location.href = '/auth/discord';
-      },
-    });
+    this.loadUser$().subscribe();
   }
 
   get user(): MeResponse | null {

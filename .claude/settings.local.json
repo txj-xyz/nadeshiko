@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "Bash(*)",
       "Bash(gh *)",
       "WebFetch(domain:*)",
       "Bash(curl *)",
@@ -12,7 +13,10 @@
       "Bash(jar *)",
       "Bash(xargs *)",
       "Bash(find *)",
-      "Bash(javap *)"
+      "Bash(javap *)",
+      "Bash(npx ng *)",
+      "Bash(grep -v \"^$\")",
+      "Skill(*)"
     ]
   }
 }

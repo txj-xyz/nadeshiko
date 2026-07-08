@@ -16,6 +16,7 @@ import io.ktor.server.cio.*
 import io.ktor.server.engine.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.http.content.*
+import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.sessions.*
@@ -36,7 +37,12 @@ class DashboardServer(
     private val config: NadeshikoConfig,
 ) {
     private val logger = LoggerFactory.getLogger(DashboardServer::class.java)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        // Discord's legacy (unversioned) API returns some fields as numbers
+        // where v10 uses strings — lenient parsing accepts both
+        isLenient = true
+    }
     private val httpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
         install(ClientContentNegotiation) { json(json) }
     }
@@ -69,12 +75,13 @@ class DashboardServer(
         return userGuilds.any { it.id == guildId && it.canManage() }
     }
 
-    private fun buildInviteUrl(guildId: String): String =
-        "https://discord.com/api/oauth2/authorize" +
+    private fun buildInviteUrl(guildId: String? = null): String {
+        val base = "https://discord.com/api/oauth2/authorize" +
             "?client_id=${config.clientId}" +
             "&permissions=8" +
-            "&guild_id=$guildId" +
             "&scope=bot%20applications.commands"
+        return if (!guildId.isNullOrEmpty()) "$base&guild_id=$guildId" else base
+    }
 
     // ── Music session helper ──────────────────────────────────────────────
 
@@ -94,18 +101,12 @@ class DashboardServer(
 
     private fun Application.configureRouting() {
         routing {
-            // ── Static / root ─────────────────────────────────────────────
+            // ── Static assets + SPA fallback ─────────────────────────────
+            // Serves Angular build output; unknown paths fall back to
+            // index.html so Angular's client-side router handles them.
 
-            get("/") {
-                if (call.sessions.get<UserSession>() == null) {
-                    call.respondRedirect("/auth/discord")
-                    return@get
-                }
-                val html = DashboardServer::class.java.classLoader
-                    .getResourceAsStream("static/index.html")
-                    ?.bufferedReader()?.readText()
-                    ?: "<h1>Dashboard HTML not found</h1>"
-                call.respondText(html, ContentType.Text.Html)
+            staticResources("/", "static") {
+                default("index.html")
             }
 
             // ── Discord OAuth2 ────────────────────────────────────────────
@@ -154,43 +155,23 @@ class DashboardServer(
                     }
                     val token = tokenRes.body<DiscordTokenResponse>()
 
-                    val userRes = httpClient.get("https://discord.com/api/users/@me") {
+                    val userRes = httpClient.get("https://discord.com/api/v10/users/@me") {
                         header(HttpHeaders.Authorization, "Bearer ${token.accessToken}")
                     }
                     val discordUser = userRes.body<DiscordUser>()
 
                     // Fetch user's guild list (requires guilds scope)
                     val userGuilds: List<DiscordGuildPartial> = runCatching {
-                        httpClient.get("https://discord.com/api/users/@me/guilds") {
+                        httpClient.get("https://discord.com/api/v10/users/@me/guilds") {
                             header(HttpHeaders.Authorization, "Bearer ${token.accessToken}")
                         }.body<List<DiscordGuildPartial>>()
-                    }.getOrDefault(emptyList())
+                    }.getOrElse { e ->
+                        logger.error("Failed to fetch user guilds for {} — sidebar will be empty", discordUser.username, e)
+                        emptyList()
+                    }
 
+                    // authorizedUserIds controls admin status only — all Discord users can log in
                     val isAdmin = discordUser.id in config.dashboard.authorizedUserIds
-
-                    // Determine access: admin OR manages at least one bot guild
-                    val botGuildIds: Set<String> = if (bot.isKordInitialized) {
-                        runCatching { bot.bot.guilds.toList().map { it.id.toString() }.toSet() }
-                            .getOrDefault(emptySet())
-                    } else emptySet()
-
-                    val managesAnyBotGuild = userGuilds.any { it.canManage() && it.id in botGuildIds }
-
-                    val allowed = when {
-                        config.dashboard.authorizedUserIds.isEmpty() -> true
-                        isAdmin -> true
-                        managesAnyBotGuild -> true
-                        else -> false
-                    }
-
-                    if (!allowed) {
-                        logger.warn("Unauthorized dashboard login attempt by {} ({})", discordUser.username, discordUser.id)
-                        call.respondText(
-                            "You are not authorized to access this dashboard.",
-                            status = HttpStatusCode.Forbidden,
-                        )
-                        return@get
-                    }
 
                     call.sessions.set(
                         UserSession(
@@ -201,7 +182,11 @@ class DashboardServer(
                             userGuilds = userGuilds,
                         )
                     )
-                    logger.info("Dashboard login: {} ({}) admin={}", discordUser.username, discordUser.id, isAdmin)
+                    logger.info(
+                        "Dashboard login: {} ({}) admin={} guilds={} manageable={}",
+                        discordUser.username, discordUser.id, isAdmin,
+                        userGuilds.size, userGuilds.count { it.canManage() },
+                    )
                     call.respondRedirect("/")
                 } catch (e: Exception) {
                     logger.error("OAuth callback error", e)
@@ -211,7 +196,13 @@ class DashboardServer(
 
             get("/auth/logout") {
                 call.sessions.clear<UserSession>()
-                call.respondRedirect("/auth/discord")
+                call.respondRedirect("/")
+            }
+
+            // ── Public config ─────────────────────────────────────────────
+
+            get("/api/config/invite") {
+                call.respond(mapOf("url" to buildInviteUrl()))
             }
 
             // ── Global API ────────────────────────────────────────────────
@@ -257,69 +248,76 @@ class DashboardServer(
 
             // ── Guild list ────────────────────────────────────────────────
 
+            // Personal view for every user (admins included): guilds where the
+            // user has manage permissions — bot-present ones are manageable,
+            // the rest are invite targets.
             get("/api/guilds") {
                 val session = call.sessions.get<UserSession>() ?: run {
                     call.respond(HttpStatusCode.Unauthorized); return@get
                 }
-                val items = mutableListOf<GuildListItem>()
 
-                if (bot.isKordInitialized) {
-                    val botGuilds = runCatching { bot.bot.guilds.toList() }.getOrDefault(emptyList())
-                    val botGuildMap = botGuilds.associateBy { it.id.toString() }
+                // Bot guild map is empty until Kord is ready, but invite targets still show
+                val botGuildMap = if (bot.isKordInitialized) {
+                    runCatching { bot.bot.guilds.toList() }.getOrDefault(emptyList())
+                        .associateBy { it.id.toString() }
+                } else emptyMap()
 
-                    if (session.isAdmin) {
-                        botGuilds.forEach { guild ->
-                            val guildId = guild.id.toString()
-                            items.add(
-                                GuildListItem(
-                                    id = guildId,
-                                    name = guild.name,
-                                    icon = guild.data.icon?.let {
-                                        "https://cdn.discordapp.com/icons/${guild.id.value}/$it.png?size=64"
-                                    },
-                                    botPresent = true,
-                                    enabled = bot.guildRegistry.isGuildEnabled(guild.id),
-                                    canManage = true,
-                                    inviteUrl = null,
-                                    hasMusic = bot.musicModule?.getAllSessions()?.containsKey(guild.id) == true,
-                                )
-                            )
-                        }
+                val items = session.userGuilds.filter { it.canManage() }.map { userGuild ->
+                    val botGuild = botGuildMap[userGuild.id]
+                    if (botGuild != null) {
+                        GuildListItem(
+                            id = userGuild.id,
+                            name = botGuild.name,
+                            icon = botGuild.data.icon?.let {
+                                "https://cdn.discordapp.com/icons/${botGuild.id.value}/$it.png?size=64"
+                            },
+                            botPresent = true,
+                            enabled = bot.guildRegistry.isGuildEnabled(botGuild.id),
+                            canManage = true,
+                            inviteUrl = null,
+                            hasMusic = bot.musicModule?.getAllSessions()?.containsKey(botGuild.id) == true,
+                        )
                     } else {
-                        session.userGuilds.filter { it.canManage() }.forEach { userGuild ->
-                            val botGuild = botGuildMap[userGuild.id]
-                            if (botGuild != null) {
-                                items.add(
-                                    GuildListItem(
-                                        id = userGuild.id,
-                                        name = botGuild.name,
-                                        icon = botGuild.data.icon?.let {
-                                            "https://cdn.discordapp.com/icons/${botGuild.id.value}/$it.png?size=64"
-                                        },
-                                        botPresent = true,
-                                        enabled = bot.guildRegistry.isGuildEnabled(botGuild.id),
-                                        canManage = true,
-                                        inviteUrl = null,
-                                        hasMusic = bot.musicModule?.getAllSessions()?.containsKey(botGuild.id) == true,
-                                    )
-                                )
-                            } else {
-                                items.add(
-                                    GuildListItem(
-                                        id = userGuild.id,
-                                        name = userGuild.name,
-                                        icon = userGuild.iconUrl(),
-                                        botPresent = false,
-                                        enabled = false,
-                                        canManage = true,
-                                        inviteUrl = buildInviteUrl(userGuild.id),
-                                        hasMusic = false,
-                                    )
-                                )
-                            }
-                        }
+                        GuildListItem(
+                            id = userGuild.id,
+                            name = userGuild.name,
+                            icon = userGuild.iconUrl(),
+                            botPresent = false,
+                            enabled = false,
+                            canManage = true,
+                            inviteUrl = buildInviteUrl(userGuild.id),
+                            hasMusic = false,
+                        )
                     }
                 }
+
+                call.respond(items)
+            }
+
+            // Admin view: every guild the bot is in, regardless of the admin's
+            // personal membership.
+            get("/api/admin/guilds") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@get }
+
+                val items = if (bot.isKordInitialized) {
+                    runCatching { bot.bot.guilds.toList() }.getOrDefault(emptyList()).map { guild ->
+                        GuildListItem(
+                            id = guild.id.toString(),
+                            name = guild.name,
+                            icon = guild.data.icon?.let {
+                                "https://cdn.discordapp.com/icons/${guild.id.value}/$it.png?size=64"
+                            },
+                            botPresent = true,
+                            enabled = bot.guildRegistry.isGuildEnabled(guild.id),
+                            canManage = true,
+                            inviteUrl = null,
+                            hasMusic = bot.musicModule?.getAllSessions()?.containsKey(guild.id) == true,
+                        )
+                    }
+                } else emptyList()
 
                 call.respond(items)
             }
@@ -349,15 +347,27 @@ class DashboardServer(
                     )
                 }
 
-                val logs = bot.usageLog.getForGuild(guildId).map { e ->
-                    GuildLogEntry(
-                        commandName = e.commandName,
-                        userId = e.userId,
-                        userName = e.userName,
-                        timestamp = e.timestamp.epochSeconds,
-                        success = e.success,
+                // Usage logs are an admin-only feature
+                val logs = if (session.isAdmin) {
+                    bot.usageLog.getForGuild(guildId).map { e ->
+                        GuildLogEntry(
+                            commandName = e.commandName,
+                            userId = e.userId,
+                            userName = e.userName,
+                            timestamp = e.timestamp.epochSeconds,
+                            success = e.success,
+                        )
+                    }
+                } else emptyList()
+
+                val queue = bot.musicModule?.getManager(snowflake)?.queue?.map { t ->
+                    QueueTrackInfo(
+                        title = t.info.title,
+                        author = t.info.author,
+                        durationMs = t.info.length,
+                        artworkUrl = t.info.artworkUrl,
                     )
-                }
+                } ?: emptyList()
 
                 call.respond(
                     GuildDetailResponse(
@@ -368,6 +378,7 @@ class DashboardServer(
                         },
                         enabled = bot.guildRegistry.isGuildEnabled(snowflake),
                         musicSession = buildMusicSessionInfo(snowflake),
+                        queue = queue,
                         commands = commands,
                         logs = logs,
                     )
@@ -401,6 +412,115 @@ class DashboardServer(
                 bot.musicModule?.stopForGuild(snowflake)
                 logger.info("Music stopped for guild {} via dashboard", guildId)
                 call.respond(mapOf("ok" to true))
+            }
+
+            // ── Guild music pause / skip / queue edit ─────────────────────
+
+            post("/api/guilds/{id}/music/pause") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val paused = manager.togglePause()
+                logger.info("Music {} for guild {} via dashboard", if (paused) "paused" else "resumed", guildId)
+                call.respond(PauseResponse(paused))
+            }
+
+            post("/api/guilds/{id}/music/skip") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                manager.skip()
+                logger.info("Track skipped for guild {} via dashboard", guildId)
+                call.respond(mapOf("ok" to true))
+            }
+
+            delete("/api/guilds/{id}/music/queue/{index}") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@delete
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@delete }
+                val index = call.parameters["index"]?.toIntOrNull() ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@delete
+                }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@delete }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@delete
+                }
+                val removed = manager.removeAt(index) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@delete
+                }
+                logger.info("Removed '{}' from queue at {} for guild {} via dashboard", removed.info.title, index, guildId)
+                call.respond(mapOf("ok" to true))
+            }
+
+            // ── Global log webhook (admin only) ───────────────────────────
+
+            get("/api/admin/webhook") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@get }
+                call.respond(WebhookResponse(bot.featureRegistry.logWebhook))
+            }
+
+            put("/api/admin/webhook") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<WebhookUpdateRequest>()
+                bot.featureRegistry.setLogWebhook(body.url)
+                logger.info("Global log webhook {} via dashboard", if (body.url.isNullOrBlank()) "cleared" else "updated")
+                call.respond(WebhookResponse(bot.featureRegistry.logWebhook))
+            }
+
+            // ── User bans (admin only) ────────────────────────────────────
+
+            get("/api/admin/bans") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@get }
+                call.respond(BanListResponse(bot.banRegistry.getAll()))
+            }
+
+            put("/api/admin/bans/{userId}") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val userId = call.parameters["userId"]?.trim() ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                if (userId.isEmpty() || userId.toULongOrNull() == null) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                bot.banRegistry.ban(userId)
+                logger.info("User {} banned from bot via dashboard", userId)
+                call.respond(BanListResponse(bot.banRegistry.getAll()))
+            }
+
+            delete("/api/admin/bans/{userId}") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@delete
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@delete }
+                val userId = call.parameters["userId"] ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@delete
+                }
+                bot.banRegistry.unban(userId)
+                logger.info("User {} unbanned from bot via dashboard", userId)
+                call.respond(BanListResponse(bot.banRegistry.getAll()))
             }
 
             // ── Per-guild command toggle ───────────────────────────────────
