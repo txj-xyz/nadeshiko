@@ -83,3 +83,11 @@ export interface GuildCommandToggleResponse { name: string; guildEnabled: boolea
 export interface PauseResponse { isPaused: boolean; }
 export interface BanListResponse { bannedUserIds: string[]; }
 export interface WebhookResponse { url: string | null; }
+
+export interface LogCategoryInfo {
+  name: string;
+  displayName: string;
+  description: string;
+  enabled: boolean;
+}
+export interface LogCategoryToggleResponse { name: string; enabled: boolean; }

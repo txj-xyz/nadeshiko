@@ -6,6 +6,7 @@ import {
   ToggleMusicResponse, ToggleCommandResponse,
   GuildToggleResponse, GuildCommandToggleResponse,
   PauseResponse, BanListResponse, WebhookResponse,
+  LogCategoryInfo, LogCategoryToggleResponse,
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -76,6 +77,14 @@ export class ApiService {
 
   setGlobalWebhook(url: string | null): Observable<WebhookResponse> {
     return this.http.put<WebhookResponse>('/api/admin/webhook', { url });
+  }
+
+  getLogSettings(): Observable<LogCategoryInfo[]> {
+    return this.http.get<LogCategoryInfo[]>('/api/admin/logs/settings');
+  }
+
+  toggleLogCategory(name: string): Observable<LogCategoryToggleResponse> {
+    return this.http.post<LogCategoryToggleResponse>(`/api/admin/logs/${name}/toggle`, null);
   }
 
   getBans(): Observable<BanListResponse> {

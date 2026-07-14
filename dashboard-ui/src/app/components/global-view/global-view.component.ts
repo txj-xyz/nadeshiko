@@ -10,7 +10,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../services/auth.service';
 import { StatsService } from '../../services/stats.service';
 import { ApiService } from '../../services/api.service';
-import { BotStats, GuildMusicSessionInfo, CommandInfo, GuildListItem } from '../../models/models';
+import { BotStats, GuildMusicSessionInfo, CommandInfo, GuildListItem, LogCategoryInfo } from '../../models/models';
 
 @Component({
   selector: 'app-global-view',
@@ -31,6 +31,7 @@ export class GlobalViewComponent implements OnInit, OnDestroy {
   logWebhook: string | null = null;
   webhookSaving = false;
   webhookSaved = false;
+  logCategories: LogCategoryInfo[] = [];
   private sub?: Subscription;
 
   constructor(
@@ -51,6 +52,10 @@ export class GlobalViewComponent implements OnInit, OnDestroy {
     });
     this.api.getGlobalWebhook().subscribe({
       next: r => (this.logWebhook = r.url),
+      error: () => { /* non-admins can't fetch; admin guard should prevent this */ },
+    });
+    this.api.getLogSettings().subscribe({
+      next: cats => (this.logCategories = cats),
       error: () => { /* non-admins can't fetch; admin guard should prevent this */ },
     });
   }
@@ -125,8 +130,17 @@ export class GlobalViewComponent implements OnInit, OnDestroy {
     });
   }
 
+  toggleLogCategory(cat: LogCategoryInfo, event: MatSlideToggleChange): void {
+    event.source.disabled = true;
+    this.api.toggleLogCategory(cat.name).subscribe({
+      next: r => { cat.enabled = r.enabled; event.source.disabled = false; },
+      error: () => { event.source.checked = !event.checked; event.source.disabled = false; },
+    });
+  }
+
   trackByName(_: number, c: CommandInfo): string { return c.name; }
   trackByGuildId(_: number, s: GuildMusicSessionInfo): string { return s.guildId; }
+  trackByCatName(_: number, c: LogCategoryInfo): string { return c.name; }
 }
 
 function pad(n: number): string { return String(n).padStart(2, '0'); }

@@ -170,6 +170,36 @@
     </mat-card-content>
   </mat-card>
 
+  <!-- ── Log categories ────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Log Categories</mat-card-title>
+      <span class="card-header-note text-muted">Choose what gets sent to the webhook above</span>
+    </mat-card-header>
+    <mat-card-content>
+      @if (logCategories.length > 0) {
+        <div class="cmd-grid">
+          @for (cat of logCategories; track trackByCatName(0, cat)) {
+            <mat-card appearance="outlined" class="cmd-card" [class.cmd-disabled]="!cat.enabled">
+              <mat-card-content class="cmd-card-content">
+                <div class="cmd-info">
+                  <div class="cmd-name">{{ cat.displayName }}</div>
+                  <div class="cmd-desc text-muted">{{ cat.description }}</div>
+                </div>
+                <mat-slide-toggle
+                  [checked]="cat.enabled"
+                  (change)="toggleLogCategory(cat, $event)">
+                </mat-slide-toggle>
+              </mat-card-content>
+            </mat-card>
+          }
+        </div>
+      } @else {
+        <p class="text-muted no-data">No log categories loaded</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
   <!-- ── Banned users ──────────────────────────────────────────────── -->
   <mat-card appearance="outlined" class="section-card">
     <mat-card-header>
