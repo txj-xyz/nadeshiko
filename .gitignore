@@ -1,4 +1,8 @@
 local.yaml
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
