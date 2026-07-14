@@ -1,0 +1,28 @@
+services:
+  lavalink:
+    image: ghcr.io/lavalink-devs/lavalink:4-alpine
+    container_name: nadeshiko-lavalink
+    restart: unless-stopped
+    environment:
+      - _JAVA_OPTIONS=-Xmx1G
+    volumes:
+      - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
+      - lavalink-plugins:/opt/Lavalink/plugins/
+    expose:
+      - "2333"
+
+  nadeshiko:
+    build: .
+    container_name: nadeshiko
+    restart: unless-stopped
+    depends_on:
+      - lavalink
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./local.yaml:/app/local.yaml:ro
+      - nadeshiko-db:/app/db
+
+volumes:
+  lavalink-plugins:
+  nadeshiko-db:

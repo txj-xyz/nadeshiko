@@ -1,0 +1,13 @@
+.git
+.gradle
+.idea
+.kotlin
+build
+out
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+local.yaml
+dashboard-ui/node_modules
+dashboard-ui/.angular

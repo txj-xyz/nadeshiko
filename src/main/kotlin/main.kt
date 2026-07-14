@@ -2,31 +2,23 @@ import command.ISlashCommand
 import command.SlashCommandRegistryImpl
 import command.commands.HelpCommand
 import command.commands.PingCommand
-import command.commands.music.DisconnectCommand
-import command.commands.music.NowPlayingCommand
-import command.commands.music.PauseCommand
-import command.commands.music.PlayCommand
-import command.commands.music.QueueCommand
-import command.commands.music.SkipCommand
-import command.commands.music.StopCommand
-import dashboard.BanRegistry
-import dashboard.CommandUsageLog
-import dashboard.DashboardServer
-import dashboard.FeatureRegistry
-import dashboard.GuildRegistry
-import dashboard.LogSettings
-import dashboard.WebhookLogger
+import command.commands.music.*
+import dashboard.*
 import dev.kord.core.event.guild.GuildCreateEvent
 import dev.kord.core.event.guild.GuildDeleteEvent
 import dev.kord.core.event.interaction.ChatInputCommandInteractionCreateEvent
 import dev.kord.core.on
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import music.MusicModule
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.slf4j.LoggerFactory
+import storage.DatabaseFactory
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import music.MusicModule
-import org.slf4j.LoggerFactory
 
 suspend fun main() {
     println("starting...")
@@ -36,12 +28,19 @@ suspend fun main() {
 class NadeshikoBot : NadeshikoBase() {
     private lateinit var registry: SlashCommandRegistryImpl
     var musicModule: MusicModule? = null
-    val featureRegistry = FeatureRegistry()
-    val guildRegistry = GuildRegistry()
+    private lateinit var database: Database
+
+    lateinit var featureRegistry: FeatureRegistry
+        private set
+    lateinit var guildRegistry: GuildRegistry
+        private set
     val usageLog = CommandUsageLog()
-    val banRegistry = BanRegistry()
-    val logSettings = LogSettings()
-    val webhookLogger = WebhookLogger(featureRegistry, logSettings)
+    lateinit var banRegistry: BanRegistry
+        private set
+    lateinit var logSettings: LogSettings
+        private set
+    lateinit var webhookLogger: WebhookLogger
+        private set
     val startTime: Instant = Clock.System.now()
 
     // Discord streams a GUILD_CREATE for every guild the bot is already in right
@@ -51,6 +50,18 @@ class NadeshikoBot : NadeshikoBase() {
     private var readyAt: Instant? = null
 
     override suspend fun afterConfiguration() {
+        // The registries need a Database handle, which only exists once
+        // rawConfig is loaded — so they're constructed here rather than as
+        // eager properties, before Kord logs in or the dashboard starts.
+        withContext(Dispatchers.IO) {
+            database = DatabaseFactory.init(rawConfig.database.path)
+            featureRegistry = FeatureRegistry(database)
+            guildRegistry = GuildRegistry(database)
+            banRegistry = BanRegistry(database)
+            logSettings = LogSettings(database)
+        }
+        webhookLogger = WebhookLogger(featureRegistry, logSettings)
+
         if (rawConfig.dashboard.enabled) {
             val dashboard = DashboardServer(this, rawConfig)
             coroutineScope {

@@ -17,11 +17,14 @@ Discord-webhook activity logging that admins can configure at runtime.
 - **Webhook activity logging** — command usage, command errors, server join/leave, bot status, music events,
   moderation actions, and admin actions can each be posted to a Discord webhook, with every category individually
   toggleable from the dashboard.
+- **Persistent settings** — every dashboard toggle (music on/off, per-command and per-server enable/disable, bans,
+  log webhook, log category toggles) is stored in a local SQLite database, so nothing resets on restart.
 
 ## Requirements
 
 - Java 21 (JDK)
-- A running [Lavalink](https://github.com/lavalink-devs/Lavalink) server (required for the music module)
+- A running [Lavalink](https://github.com/lavalink-devs/Lavalink) server (required for the music module) — see
+  [Running with Docker](#running-with-docker) below for the easiest way to get one
 - A Discord application/bot (token, client ID, client secret) from the
   [Discord Developer Portal](https://discord.com/developers/applications)
 - Node.js + npm — only needed if you want to build the dashboard's Angular frontend yourself
@@ -51,6 +54,9 @@ nadeshiko:
     redirectUri: "http://localhost:8080/auth/callback"
     authorizedUserIds:
       - "your-discord-user-id-here"
+
+  database:
+    path: "nadeshiko.db"
 ```
 
 - `permissions` / `clientId` are used to build the bot's invite link.
@@ -59,6 +65,8 @@ nadeshiko:
 - `dashboard.enabled` toggles the embedded web dashboard off entirely.
 - `dashboard.authorizedUserIds` is a list of Discord user IDs granted admin access in the dashboard (server toggles,
   bans, webhook/log settings). Any Discord user can still log in, but only these IDs get admin controls.
+- `database.path` is where the SQLite file backing all dashboard settings is created, relative to the working
+  directory (defaults to `nadeshiko.db` if omitted).
 - `ConfigProvider` loads `local.yaml` from the working directory at startup — run the bot from the repo root, or copy
   `local.yaml` next to wherever the jar/IDE run configuration executes from.
 
@@ -102,6 +110,33 @@ the updated assets with the bot.
 ./gradlew test --tests "FullyQualifiedClassName"
 ```
 
+## Running with Docker
+
+`docker-compose.yml` runs the whole stack — the bot and a Lavalink node — without installing Java, Gradle, or
+Lavalink yourself:
+
+```bash
+cp local.example.yaml local.yaml   # then fill in your token/clientId/clientSecret
+docker compose up --build
+```
+
+Before starting, edit `local.yaml` for the container environment:
+
+- `music.lavalink.host` must be `ws://lavalink:2333` (the Lavalink service name from `docker-compose.yml`), not
+  `ws://localhost:2333`.
+- `database.path` should be `data/nadeshiko.db`, so the SQLite file lands in the persisted `nadeshiko-data` volume
+  instead of the container's writable layer (which is wiped whenever the container is recreated).
+
+Both of these are called out as inline comments in `local.example.yaml`.
+
+The `lavalink` service is preconfigured (`lavalink/application.yml`) with the
+[youtube-source plugin](https://github.com/lavalink-devs/youtube-source), matching the version Nadeshiko's own
+`music/YoutubePlugin.kt` expects — if you ever bump one, bump the other to match. Its password there
+(`youshallnotpass`) must match `music.lavalink.password` in your `local.yaml`.
+
+The dashboard is reachable at `http://localhost:8080` once both containers are up. `docker compose logs -f nadeshiko`
+follows the bot's logs.
+
 ## Project layout
 
 ```
@@ -111,6 +146,7 @@ src/main/kotlin/
   command/                # Slash command interface, registry, and command implementations
   music/                  # Lavalink-backed music module and per-guild playback state
   dashboard/               # Ktor web dashboard: routes, OAuth2, registries, webhook logging
+  storage/                 # SQLite (Exposed) schema + connection bootstrap for persisted settings
   config/                  # local.yaml loading (Jackson/YAML -> NadeshikoConfig)
   util/                    # Small shared helpers (Try, rate limiting)
 dashboard-ui/               # Angular source for the web dashboard (builds into src/main/resources/static)

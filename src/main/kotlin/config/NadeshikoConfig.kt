@@ -19,6 +19,7 @@ data class NadeshikoConfig(
     val clientSecret: String,
     val music: MusicConfig,
     val dashboard: DashboardConfig = DashboardConfig(),
+    val database: DatabaseConfig = DatabaseConfig(),
 ) {
     fun censored(): NadeshikoConfig {
         return this.copy(
@@ -47,4 +48,12 @@ data class DashboardConfig(
     val sessionSecret: String = "change-me-to-something-random-32ch",
     val redirectUri: String = "http://localhost:8080/auth/callback",
     val authorizedUserIds: List<String> = emptyList(),
+)
+
+/**
+ * SQLite persistence configuration for dashboard-configurable settings
+ * (feature toggles, guild overrides, bans, log category switches).
+ */
+data class DatabaseConfig(
+    val path: String = "nadeshiko.db",
 )

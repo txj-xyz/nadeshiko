@@ -8,6 +8,8 @@ nadeshiko:
   music:
     enabled: true
     lavalink:
+      # Running via docker-compose? Use "ws://lavalink:2333" instead (the
+      # service name from docker-compose.yml, not localhost).
       host: "ws://localhost:2333"
       password: "youshallnotpass"
 
@@ -18,3 +20,9 @@ nadeshiko:
     redirectUri: "http://localhost:8080/auth/callback"
     authorizedUserIds:
       - "your-discord-user-id-here"
+
+  database:
+    # Running via docker-compose? Use "data/nadeshiko.db" instead, so the
+    # file lands in the persisted volume instead of the container's
+    # writable layer (which is wiped when the container is recreated).
+    path: "nadeshiko.db"

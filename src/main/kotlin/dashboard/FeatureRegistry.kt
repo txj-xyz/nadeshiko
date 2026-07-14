@@ -1,8 +1,16 @@
 package dashboard
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.*
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import storage.BotSettingsTable
+import storage.DisabledCommandsTable
 import java.util.concurrent.ConcurrentHashMap
 
-class FeatureRegistry {
+class FeatureRegistry(private val db: Database) {
+    // Not persisted — rebuilt from the live command list every startup.
     private var allCommands: Set<String> = emptySet()
     private val disabledCommands: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -10,13 +18,26 @@ class FeatureRegistry {
     var musicEnabled: Boolean = true
         private set
 
-    /** Global Discord webhook URL that receives command-usage logs for the whole bot. */
     @Volatile
     var logWebhook: String? = null
         private set
 
-    fun setLogWebhook(url: String?) {
-        logWebhook = url?.takeUnless { it.isBlank() }
+    init {
+        transaction(db) {
+            BotSettingsTable.selectAll().singleOrNull()?.let { row ->
+                musicEnabled = row[BotSettingsTable.musicEnabled]
+                logWebhook = row[BotSettingsTable.logWebhook]
+            }
+            disabledCommands += DisabledCommandsTable.selectAll().map { it[DisabledCommandsTable.name] }
+        }
+    }
+
+    suspend fun setLogWebhook(url: String?) {
+        val normalized = url?.takeUnless { it.isBlank() }
+        withContext(Dispatchers.IO) {
+            transaction(db) { BotSettingsTable.update { it[logWebhook] = normalized } }
+        }
+        logWebhook = normalized
     }
 
     fun initCommands(names: Set<String>) {
@@ -25,18 +46,26 @@ class FeatureRegistry {
 
     fun isCommandEnabled(name: String): Boolean = name !in disabledCommands
 
-    fun toggleCommand(name: String): Boolean? {
+    suspend fun toggleCommand(name: String): Boolean? {
         if (name !in allCommands) return null
-        return if (name in disabledCommands) {
-            disabledCommands.remove(name)
-            true
-        } else {
-            disabledCommands.add(name)
-            false
+        val willEnable = name in disabledCommands
+        withContext(Dispatchers.IO) {
+            transaction(db) {
+                if (willEnable) {
+                    DisabledCommandsTable.deleteWhere { DisabledCommandsTable.name eq name }
+                } else {
+                    DisabledCommandsTable.insert { it[DisabledCommandsTable.name] = name }
+                }
+            }
         }
+        if (willEnable) disabledCommands.remove(name) else disabledCommands.add(name)
+        return willEnable
     }
 
-    fun setMusicEnabled(enabled: Boolean) {
+    suspend fun setMusicEnabled(enabled: Boolean) {
+        withContext(Dispatchers.IO) {
+            transaction(db) { BotSettingsTable.update { it[musicEnabled] = enabled } }
+        }
         musicEnabled = enabled
     }
 
