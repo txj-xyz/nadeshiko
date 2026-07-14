@@ -8,6 +8,7 @@ import dev.kord.core.on
 import dev.schlaubi.lavakord.LavaKord
 import dev.schlaubi.lavakord.audio.TrackEndEvent
 import dev.schlaubi.lavakord.audio.TrackExceptionEvent
+import dev.schlaubi.lavakord.audio.TrackStartEvent
 import dev.schlaubi.lavakord.audio.TrackStuckEvent
 import dev.schlaubi.lavakord.audio.on
 import dev.schlaubi.lavakord.kord.getLink
@@ -48,6 +49,14 @@ class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
     }
 
     private fun setupLavalinkEvents() {
+        lavalink.on<TrackStartEvent>(scope = lavalink) {
+            nadeshiko.webhookLogger.music(
+                title = "▶ Now playing",
+                description = track.info.title,
+                guildId = guildId.toString(),
+            )
+        }
+
         lavalink.on<TrackEndEvent>(scope = lavalink) {
             if (!reason.mayStartNext) return@on
             val manager = managers[Snowflake(guildId)] ?: return@on
@@ -61,6 +70,12 @@ class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
                 "Track exception in guild {} — '{}': {}",
                 guildId, track.info.title, exception.message
             )
+            nadeshiko.webhookLogger.music(
+                title = "Track error",
+                description = "**${track.info.title}**\n```${exception.message ?: "unknown error"}```",
+                guildId = guildId.toString(),
+                isError = true,
+            )
             managers[Snowflake(guildId)]?.playNext()
         }
 
@@ -68,6 +83,12 @@ class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
             logger.warn(
                 "Track stuck in guild {} after {} threshold, skipping",
                 guildId, threshold
+            )
+            nadeshiko.webhookLogger.music(
+                title = "Track stuck",
+                description = "**${track.info.title}** made no progress for $threshold, skipping",
+                guildId = guildId.toString(),
+                isError = true,
             )
             managers[Snowflake(guildId)]?.playNext()
         }

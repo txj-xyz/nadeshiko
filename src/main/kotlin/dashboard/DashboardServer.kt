@@ -230,6 +230,7 @@ class DashboardServer(
                 bot.featureRegistry.setMusicEnabled(newEnabled)
                 if (!newEnabled) bot.musicModule?.stopAll()
                 logger.info("Music module toggled {} via dashboard", if (newEnabled) "ON" else "OFF")
+                bot.webhookLogger.adminAction("Music module toggled **${if (newEnabled) "ON" else "OFF"}**")
                 call.respond(ToggleMusicResponse(newEnabled))
             }
 
@@ -243,6 +244,7 @@ class DashboardServer(
                     call.respond(HttpStatusCode.NotFound); return@post
                 }
                 logger.info("Command /{} toggled {} via dashboard", name, if (newEnabled) "ON" else "OFF")
+                bot.webhookLogger.adminAction("Command `/$name` toggled **${if (newEnabled) "ON" else "OFF"}** globally")
                 call.respond(ToggleCommandResponse(name, newEnabled))
             }
 
@@ -397,6 +399,7 @@ class DashboardServer(
                 val newEnabled = !bot.guildRegistry.isGuildEnabled(snowflake)
                 bot.guildRegistry.setGuildEnabled(snowflake, newEnabled)
                 logger.info("Guild {} {} via dashboard", guildId, if (newEnabled) "enabled" else "disabled")
+                bot.webhookLogger.adminAction("Server `$guildId` **${if (newEnabled) "enabled" else "disabled"}**")
                 call.respond(GuildToggleResponse(guildId, newEnabled))
             }
 
@@ -484,6 +487,37 @@ class DashboardServer(
                 call.respond(WebhookResponse(bot.featureRegistry.logWebhook))
             }
 
+            // ── Log category toggles (admin only) ─────────────────────────
+
+            get("/api/admin/logs/settings") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@get }
+                call.respond(
+                    bot.logSettings.snapshot().map { (category, enabled) ->
+                        LogCategoryInfo(category.name, category.displayName, category.description, enabled)
+                    }
+                )
+            }
+
+            post("/api/admin/logs/{category}/toggle") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val categoryName = call.parameters["category"] ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+                val category = runCatching { LogCategory.valueOf(categoryName) }.getOrNull() ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val newEnabled = !bot.logSettings.isEnabled(category)
+                bot.logSettings.setEnabled(category, newEnabled)
+                logger.info("Log category {} toggled {} via dashboard", category, if (newEnabled) "ON" else "OFF")
+                call.respond(LogCategoryToggleResponse(category.name, newEnabled))
+            }
+
             // ── User bans (admin only) ────────────────────────────────────
 
             get("/api/admin/bans") {
@@ -507,6 +541,7 @@ class DashboardServer(
                 }
                 bot.banRegistry.ban(userId)
                 logger.info("User {} banned from bot via dashboard", userId)
+                bot.webhookLogger.moderation("User `$userId` was **banned** from the bot")
                 call.respond(BanListResponse(bot.banRegistry.getAll()))
             }
 
@@ -520,6 +555,7 @@ class DashboardServer(
                 }
                 bot.banRegistry.unban(userId)
                 logger.info("User {} unbanned from bot via dashboard", userId)
+                bot.webhookLogger.moderation("User `$userId` was **unbanned** from the bot")
                 call.respond(BanListResponse(bot.banRegistry.getAll()))
             }
 
@@ -535,6 +571,9 @@ class DashboardServer(
                 val snowflake = Snowflake(guildId)
                 val newEnabled = bot.guildRegistry.toggleCommandForGuild(name, snowflake)
                 logger.info("Command /{} toggled {} for guild {} via dashboard", name, if (newEnabled) "ON" else "OFF", guildId)
+                bot.webhookLogger.adminAction(
+                    "Command `/$name` toggled **${if (newEnabled) "ON" else "OFF"}** for server `$guildId`"
+                )
                 call.respond(GuildCommandToggleResponse(name, newEnabled))
             }
 

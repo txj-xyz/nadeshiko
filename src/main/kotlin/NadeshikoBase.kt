@@ -3,8 +3,13 @@ import config.NadeshikoConfig
 import dev.kord.core.Kord
 import dev.kord.core.event.gateway.ReadyEvent
 import dev.kord.core.on
+import dev.kord.gateway.DefaultGateway
+import dev.kord.gateway.ratelimit.IdentifyRateLimiter
+import dev.kord.gateway.retry.LinearRetry
+import kotlinx.coroutines.Dispatchers
 import org.slf4j.LoggerFactory
 import util.guard
+import kotlin.time.Duration.Companion.seconds
 
 abstract class NadeshikoBase {
     private val logger = LoggerFactory.getLogger(NadeshikoBase::class.java)
@@ -37,7 +42,26 @@ abstract class NadeshikoBase {
      */
     open suspend fun afterConfiguration() {
         logger.debug("Nadeshiko has been configured!")
-        bot = Kord(rawConfig.token)
+        // Kord's DefaultGateway defaults to LinearRetry(2s, 20s, 10), and that
+        // counter is only reset when start() is first called — never on a
+        // successful reconnect. Every transient disconnect (e.g. the
+        // EOFException OkHttp throws when a network blip silently kills the
+        // websocket) permanently consumes one of the 10 tries, so a long-running
+        // bot eventually exhausts them and the gateway shuts down for good
+        // ("retry limit exceeded, gateway closing") without ever reconnecting
+        // again. Use a effectively-unlimited retry budget instead.
+        bot = Kord(rawConfig.token) {
+            gateways { resources, shards ->
+                val identifyRateLimiter = IdentifyRateLimiter(resources.maxConcurrency, Dispatchers.Default)
+                shards.map {
+                    DefaultGateway {
+                        client = resources.httpClient
+                        this.identifyRateLimiter = identifyRateLimiter
+                        reconnectRetry = LinearRetry(2.seconds, 20.seconds, Int.MAX_VALUE)
+                    }
+                }
+            }
+        }
         bot.on<ReadyEvent> { afterReady() }
         setupHandlers()
         bot.login()

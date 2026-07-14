@@ -10,6 +10,7 @@ import dev.kord.common.entity.Snowflake
 import dev.kord.core.behavior.interaction.response.respond
 import dev.kord.core.entity.interaction.ChatInputCommandInteraction
 import dev.kord.core.entity.interaction.GuildChatInputCommandInteraction
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
 import org.slf4j.LoggerFactory
 import util.collectRateLimited
@@ -104,9 +105,17 @@ class SlashCommandRegistryImpl(
             success = true,
         )
         usageLog.record(entry)
-        impl.webhookLogger.notify(entry)
+        impl.webhookLogger.commandUsage(entry)
 
         logger.debug("[{}] /{} by {}", guildId, command.name, userName)
-        command.execute(bot = impl, interaction = interaction)
+        try {
+            command.execute(bot = impl, interaction = interaction)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Error executing /{}", command.name, e)
+            impl.webhookLogger.commandError(command.name, guildId?.toString() ?: "dm", userName, e)
+            throw e
+        }
     }
 }

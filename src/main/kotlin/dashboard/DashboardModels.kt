@@ -169,3 +169,16 @@ data class WebhookUpdateRequest(val url: String? = null)
 
 @Serializable
 data class WebhookResponse(val url: String?)
+
+// ── Log categories ────────────────────────────────────────────────────────
+
+@Serializable
+data class LogCategoryInfo(
+    val name: String,
+    val displayName: String,
+    val description: String,
+    val enabled: Boolean,
+)
+
+@Serializable
+data class LogCategoryToggleResponse(val name: String, val enabled: Boolean)
