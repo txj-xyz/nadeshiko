@@ -53,3 +53,6 @@ bin/
 local.dev.yaml
 local.prod.yaml
 local.yaml
+
+### ignore assets ###
+/src/main/resources/static/
