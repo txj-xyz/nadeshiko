@@ -74,6 +74,11 @@
 .invite-ext-icon {
   font-size: 12px;
   align-self: center;
+  // Material's `.mdc-list-item--with-trailing-meta .mdc-list-item__end` rule
+  // outweighs FontAwesome's single-class `.fa-solid` selector and resets
+  // font-family back to the Material typeface, so the glyph never paints.
+  font-family: "Font Awesome 7 Free" !important;
+  font-weight: 900 !important;
 }
 
 .nav-active {

@@ -3,7 +3,18 @@ package dashboard
 import NadeshikoBot
 import command.CommandModule
 import config.NadeshikoConfig
+import dev.arbjerg.lavalink.protocol.v4.LoadResult
+import dev.arbjerg.lavalink.protocol.v4.Track
 import dev.kord.common.entity.Snowflake
+import dev.kord.core.behavior.createTextChannel
+import dev.kord.core.behavior.getChannelOfOrNull
+import dev.kord.core.entity.Guild
+import dev.kord.core.entity.channel.TextChannel
+import dev.kord.core.entity.channel.TopGuildMessageChannel
+import dev.kord.core.entity.channel.VoiceChannel
+import dev.schlaubi.lavakord.audio.Link
+import dev.schlaubi.lavakord.kord.connectAudio
+import dev.schlaubi.lavakord.rest.loadItem
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -25,12 +36,20 @@ import io.ktor.websocket.*
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.count
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 import java.security.SecureRandom
 import java.util.Base64
+
+// Discord hard-rejects message content over this length with a 400.
+private const val MAX_BROADCAST_LENGTH = 2000
+
+// Number of candidate tracks returned from a dashboard music search.
+private const val MAX_SEARCH_RESULTS = 8
 
 class DashboardServer(
     private val bot: NadeshikoBot,
@@ -46,6 +65,7 @@ class DashboardServer(
     private val httpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
         install(ClientContentNegotiation) { json(json) }
     }
+    private val broadcastService = BroadcastService(bot)
 
     suspend fun start() {
         logger.debug("Starting dashboard on port {}", config.dashboard.port)
@@ -97,6 +117,28 @@ class DashboardServer(
             queueSize = manager.queueSize,
             isPaused = manager.isPaused,
         )
+    }
+
+    private fun Track.toQueueTrackInfo() = QueueTrackInfo(
+        title = info.title,
+        author = info.author,
+        durationMs = info.length,
+        artworkUrl = info.artworkUrl,
+    )
+
+    private fun isTrackUrl(query: String): Boolean =
+        query.startsWith("http://") || query.startsWith("https://")
+
+    // Plain text is treated as a YouTube search term; a pasted URL (track or playlist)
+    // is loaded directly. Either way the caller gets back a pickable list of candidates.
+    private suspend fun searchTracks(link: Link, query: String): List<Track> {
+        val target = if (isTrackUrl(query)) query else "ytsearch:$query"
+        return when (val result = link.loadItem(target)) {
+            is LoadResult.SearchResult -> result.data.tracks
+            is LoadResult.TrackLoaded -> listOf(result.data)
+            is LoadResult.PlaylistLoaded -> result.data.tracks
+            else -> emptyList()
+        }
     }
 
     private fun Application.configureRouting() {
@@ -362,14 +404,7 @@ class DashboardServer(
                     }
                 } else emptyList()
 
-                val queue = bot.musicModule?.getManager(snowflake)?.queue?.map { t ->
-                    QueueTrackInfo(
-                        title = t.info.title,
-                        author = t.info.author,
-                        durationMs = t.info.length,
-                        artworkUrl = t.info.artworkUrl,
-                    )
-                } ?: emptyList()
+                val queue = bot.musicModule?.getManager(snowflake)?.queue?.map { it.toQueueTrackInfo() } ?: emptyList()
 
                 call.respond(
                     GuildDetailResponse(
@@ -466,6 +501,123 @@ class DashboardServer(
                 call.respond(mapOf("ok" to true))
             }
 
+            post("/api/guilds/{id}/music/queue/{index}/move") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                val index = call.parameters["index"]?.toIntOrNull() ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val body = call.receive<MoveQueueTrackRequest>()
+                val delta = if (body.direction == "up") -1 else 1
+                val moved = manager.moveTrack(index, delta) ?: run {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+                logger.info("Moved '{}' {} in queue for guild {} via dashboard", moved.info.title, body.direction, guildId)
+                call.respond(mapOf("ok" to true))
+            }
+
+            // ── Guild music voice connect (guild managers) ─────────────────
+
+            get("/api/guilds/{id}/music/voice-channels") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@get }
+                val guild = bot.bot.getGuildOrNull(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                call.respond(listGuildVoiceChannels(guild))
+            }
+
+            post("/api/guilds/{id}/music/connect") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@post }
+                val music = bot.musicModule ?: run { call.respond(HttpStatusCode.ServiceUnavailable); return@post }
+                val snowflake = Snowflake(guildId)
+                val guild = bot.bot.getGuildOrNull(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val body = call.receive<ConnectVoiceRequest>()
+                val channelId = Snowflake(body.channelId)
+                if (guild.getChannelOfOrNull<VoiceChannel>(channelId) == null) {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+
+                val existedBefore = music.getManager(snowflake) != null
+                val manager = music.getOrCreateManager(snowflake)
+                val connected = runCatching {
+                    if (manager.link.state == Link.State.NOT_CONNECTED || manager.link.state == Link.State.DESTROYED) {
+                        manager.link.connectAudio(channelId)
+                    }
+                }
+                if (connected.isFailure) {
+                    logger.error("Failed to connect to voice channel {} in guild {}", channelId, guildId, connected.exceptionOrNull())
+                    // Only tear down the manager if we just created it — a retry on an existing
+                    // session shouldn't wipe out an established queue.
+                    if (!existedBefore) music.destroyManager(snowflake)
+                    call.respond(HttpStatusCode.InternalServerError); return@post
+                }
+                logger.info("Connected to voice channel {} in guild {} via dashboard", channelId, guildId)
+                call.respond(mapOf("ok" to true))
+            }
+
+            // ── Guild music search / queue-by-search (guild managers) ─────
+
+            get("/api/guilds/{id}/music/search") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                val query = call.request.queryParameters["q"]?.trim()
+                if (query.isNullOrEmpty()) { call.respond(HttpStatusCode.BadRequest); return@get }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                val results = searchTracks(manager.link, query).take(MAX_SEARCH_RESULTS).map { it.toQueueTrackInfo() }
+                call.respond(MusicSearchResponse(results))
+            }
+
+            post("/api/guilds/{id}/music/queue") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val body = call.receive<QueueSongRequest>()
+                if (body.query.isBlank()) { call.respond(HttpStatusCode.BadRequest); return@post }
+
+                // Re-run the same search rather than caching results server-side — simplest
+                // option that needs no session-scoped state (see Track's constructor: it can't
+                // be rebuilt from just the encoded id returned by an earlier search response).
+                val track = searchTracks(manager.link, body.query).getOrNull(body.index) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+
+                val startedPlaying = manager.currentTrack == null
+                if (startedPlaying) manager.player.playTrack(track) else manager.enqueue(track)
+                logger.info(
+                    "Track '{}' {} for guild {} via dashboard search",
+                    track.info.title, if (startedPlaying) "started playing" else "queued", guildId,
+                )
+                call.respond(QueueSongResponse(playing = startedPlaying, track = track.toQueueTrackInfo()))
+            }
+
             // ── Global log webhook (admin only) ───────────────────────────
 
             get("/api/admin/webhook") {
@@ -559,6 +711,66 @@ class DashboardServer(
                 call.respond(BanListResponse(bot.banRegistry.getAll()))
             }
 
+            // ── Broadcast (admin only) ─────────────────────────────────────
+
+            post("/api/admin/broadcast") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val body = call.receive<BroadcastRequest>()
+                if (body.message.isBlank() || body.message.length > MAX_BROADCAST_LENGTH) {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+
+                val results = broadcastService.broadcastToAllGuilds(body.message)
+                val successCount = results.count { it.success }
+                logger.info("Broadcast sent to {}/{} guilds via dashboard", successCount, results.size)
+                bot.webhookLogger.adminAction(
+                    "Broadcast sent to **$successCount/${results.size}** servers"
+                )
+                call.respond(BroadcastResponse(results))
+            }
+
+            get("/api/admin/guilds/{id}/channels") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@get }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+
+                val channels = broadcastService.listAnnouncementChannels(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                call.respond(channels)
+            }
+
+            post("/api/admin/guilds/{id}/broadcast") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                if (!session.isAdmin) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                val body = call.receive<GuildBroadcastRequest>()
+                if (body.message.isBlank() || body.message.length > MAX_BROADCAST_LENGTH) {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+
+                val result = broadcastService.broadcastToChannel(
+                    Snowflake(guildId), Snowflake(body.channelId), body.message,
+                )
+                result.fold(
+                    onSuccess = {
+                        logger.info("Broadcast sent to channel {} in guild {} via dashboard", body.channelId, guildId)
+                        bot.webhookLogger.adminAction("Broadcast sent to <#${body.channelId}> in server `$guildId`")
+                        call.respond(GuildBroadcastResponse(ok = true))
+                    },
+                    onFailure = { e ->
+                        call.respond(HttpStatusCode.BadRequest, GuildBroadcastResponse(ok = false, error = e.message))
+                    },
+                )
+            }
+
             // ── Per-guild command toggle ───────────────────────────────────
 
             post("/api/guilds/{id}/commands/{name}/toggle") {
@@ -575,6 +787,146 @@ class DashboardServer(
                     "Command `/$name` toggled **${if (newEnabled) "ON" else "OFF"}** for server `$guildId`"
                 )
                 call.respond(GuildCommandToggleResponse(name, newEnabled))
+            }
+
+            // ── Starboard (guild managers) ─────────────────────────────────
+
+            get("/api/guilds/{id}/starboard") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@get }
+                val snowflake = Snowflake(guildId)
+                val guild = bot.bot.getGuildOrNull(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+
+                val config = bot.starboardRegistry.getConfig(snowflake)
+                if (config == null) {
+                    call.respond(emptyStarboardResponse())
+                } else {
+                    call.respond(buildStarboardResponse(guild, config))
+                }
+            }
+
+            post("/api/guilds/{id}/starboard") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@post }
+                val snowflake = Snowflake(guildId)
+                val guild = bot.bot.getGuildOrNull(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                val body = call.receive<StarboardCreateRequest>()
+
+                // Reuse the existing channel if the guild still has it — only create fresh if
+                // it's missing (never created, or was deleted since).
+                val existing = bot.starboardRegistry.getConfig(snowflake)
+                val existingChannel = existing?.let { guild.getChannelOfOrNull<TextChannel>(it.channelId) }
+                val config = if (existingChannel != null) {
+                    existing
+                } else {
+                    val sanitized = sanitizeChannelName(body.name)
+                    if (sanitized.isBlank()) { call.respond(HttpStatusCode.BadRequest); return@post }
+                    val channel = runCatching { guild.createTextChannel(sanitized) }.getOrElse {
+                        logger.error("Failed to create starboard channel for guild {}", guildId, it)
+                        call.respond(HttpStatusCode.InternalServerError); return@post
+                    }
+                    logger.info("Starboard channel #{} created for guild {} via dashboard", channel.name, guildId)
+                    bot.webhookLogger.adminAction("Starboard channel <#${channel.id}> created for server `$guildId`")
+                    bot.starboardRegistry.createOrReuseChannel(snowflake, channel.id)
+                }
+                call.respond(buildStarboardResponse(guild, config))
+            }
+
+            put("/api/guilds/{id}/starboard/settings") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@put }
+                val snowflake = Snowflake(guildId)
+                val guild = bot.bot.getGuildOrNull(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@put
+                }
+                val body = call.receive<StarboardSettingsUpdateRequest>()
+                if (body.starLimit != null && body.starLimit !in 1..25) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                var config = bot.starboardRegistry.getConfig(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@put
+                }
+
+                if (body.starLimit != null || body.allowNsfw != null || body.showJumpLink != null ||
+                    body.allowSelfStar != null || body.locked != null || body.autoStar != null
+                ) {
+                    config = bot.starboardRegistry.updateSettings(
+                        snowflake,
+                        StarboardSettingsPatch(
+                            starLimit = body.starLimit,
+                            allowNsfw = body.allowNsfw,
+                            showJumpLink = body.showJumpLink,
+                            allowSelfStar = body.allowSelfStar,
+                            locked = body.locked,
+                            autoStar = body.autoStar,
+                        ),
+                    ) ?: config
+                }
+                if (body.emojiUnicode != null || body.emojiCustomId != null) {
+                    config = bot.starboardRegistry.updateEmoji(
+                        snowflake,
+                        unicode = body.emojiUnicode,
+                        customId = body.emojiCustomId?.let { Snowflake(it) },
+                        customName = body.emojiCustomName,
+                        customAnimated = body.emojiCustomAnimated ?: false,
+                    ) ?: config
+                }
+                if (body.ignoredChannelIds != null) {
+                    bot.starboardRegistry.setIgnoredChannels(snowflake, body.ignoredChannelIds.map { Snowflake(it) }.toSet())
+                }
+
+                logger.info("Starboard settings updated for guild {} via dashboard", guildId)
+                call.respond(buildStarboardResponse(guild, config))
+            }
+
+            get("/api/guilds/{id}/channels") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@get }
+                val guild = bot.bot.getGuildOrNull(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                call.respond(listGuildTextChannels(guild))
+            }
+
+            get("/api/guilds/{id}/emojis") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@get }
+                val guild = bot.bot.getGuildOrNull(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                val emojis = guild.emojis.toList().map {
+                    GuildEmojiInfo(
+                        id = it.id.toString(),
+                        name = it.name ?: "emoji",
+                        animated = it.isAnimated,
+                        url = "https://cdn.discordapp.com/emojis/${it.id.value}.${if (it.isAnimated) "gif" else "png"}",
+                    )
+                }
+                call.respond(emojis)
             }
 
             // ── WebSocket: live global stats ──────────────────────────────
@@ -641,4 +993,71 @@ class DashboardServer(
         SecureRandom().nextBytes(bytes)
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
+
+    // ── Starboard helpers ───────────────────────────────────────────────────
+
+    private suspend fun buildStarboardResponse(guild: Guild, config: StarboardConfig): StarboardConfigResponse {
+        // The stored channel may have been deleted directly in Discord since it was configured —
+        // report it as unset in that case so the dashboard falls back to the create flow instead
+        // of showing settings for a channel that no longer exists.
+        val channel = runCatching { guild.getChannelOfOrNull<TextChannel>(config.channelId) }.getOrNull()
+        return StarboardConfigResponse(
+            channelId = channel?.id?.toString(),
+            channelName = channel?.name,
+            starLimit = config.starLimit,
+            allowNsfw = config.allowNsfw,
+            showJumpLink = config.showJumpLink,
+            allowSelfStar = config.allowSelfStar,
+            locked = config.locked,
+            autoStar = config.autoStar,
+            emojiUnicode = config.emojiUnicode,
+            emojiCustomId = config.emojiCustomId?.toString(),
+            emojiCustomName = config.emojiCustomName,
+            emojiCustomAnimated = config.emojiCustomAnimated,
+            ignoredChannelIds = bot.starboardRegistry.getIgnoredChannels(config.guildId).map { it.toString() },
+        )
+    }
+
+    private fun emptyStarboardResponse() = StarboardConfigResponse(
+        channelId = null,
+        channelName = null,
+        starLimit = 3,
+        allowNsfw = false,
+        showJumpLink = true,
+        allowSelfStar = false,
+        locked = false,
+        autoStar = false,
+        emojiUnicode = "⭐",
+        emojiCustomId = null,
+        emojiCustomName = null,
+        emojiCustomAnimated = false,
+        ignoredChannelIds = emptyList(),
+    )
+
+    // Discord channel names are lowercased and space-hyphenated server-side anyway;
+    // sanitizing here just keeps what we display back to the user consistent with that.
+    private fun sanitizeChannelName(raw: String): String =
+        raw.trim().lowercase()
+            .replace(Regex("\\s+"), "-")
+            .replace(Regex("[^a-z0-9_-]"), "")
+            .take(100)
+
+    // Every text channel regardless of postability — used for the "ignore these channels"
+    // starboard setting, which cares about where reactions come from, not where the bot can post.
+    private suspend fun listGuildTextChannels(guild: Guild): List<GuildChannelInfo> =
+        guild.channels
+            .filterIsInstance<TopGuildMessageChannel>()
+            .toList()
+            .sortedBy { it.rawPosition }
+            .map { GuildChannelInfo(it.id.toString(), it.name) }
+
+    private suspend fun listGuildVoiceChannels(guild: Guild): List<GuildVoiceChannelInfo> =
+        guild.channels
+            .filterIsInstance<VoiceChannel>()
+            .toList()
+            .sortedBy { it.rawPosition }
+            .map { channel ->
+                val userCount = guild.voiceStates.filter { it.channelId == channel.id }.count()
+                GuildVoiceChannelInfo(channel.id.toString(), channel.name, userCount)
+            }
 }

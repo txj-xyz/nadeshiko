@@ -70,6 +70,85 @@
     </mat-card-content>
   </mat-card>
 
+  <!-- ── Broadcast ─────────────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="section-card">
+    <mat-card-header>
+      <mat-card-title>Broadcast</mat-card-title>
+      <span class="card-header-note text-muted">Post an announcement as the bot</span>
+    </mat-card-header>
+    <mat-card-content>
+      <div class="broadcast-mode-row">
+        <button mat-stroked-button class="btn-sm" [class.mode-active]="broadcastMode === 'all'"
+                (click)="setBroadcastMode('all')">
+          <i class="fa-solid fa-bullhorn"></i> All servers
+        </button>
+        <button mat-stroked-button class="btn-sm" [class.mode-active]="broadcastMode === 'guild'"
+                (click)="setBroadcastMode('guild')">
+          <i class="fa-solid fa-server"></i> Pick a server
+        </button>
+      </div>
+
+      @if (broadcastMode === 'guild') {
+        <div class="broadcast-target-row">
+          <select class="broadcast-select" [ngModel]="broadcastGuildId"
+                  (ngModelChange)="onBroadcastGuildChange($event)">
+            <option value="">Select a server…</option>
+            @for (g of botGuilds; track g.id) {
+              <option [value]="g.id">{{ g.name }}</option>
+            }
+          </select>
+          <select class="broadcast-select" [(ngModel)]="broadcastChannelId"
+                  [disabled]="!broadcastGuildId || broadcastChannelsLoading">
+            <option value="">
+              {{ broadcastChannelsLoading ? 'Loading channels…' : 'Select a channel…' }}
+            </option>
+            @for (c of broadcastChannels; track trackByChannelId(0, c)) {
+              <option [value]="c.id">#{{ c.name }}</option>
+            }
+          </select>
+        </div>
+        @if (broadcastGuildId && !broadcastChannelsLoading && broadcastChannels.length === 0) {
+          <p class="text-muted no-data">The bot can't post in any channel in this server</p>
+        }
+      }
+
+      <textarea class="broadcast-textarea" rows="3" placeholder="Announcement message…"
+                [class.input-error]="broadcastOverLimit"
+                [(ngModel)]="broadcastMessage"></textarea>
+      <div class="broadcast-char-count" [class.text-red]="broadcastOverLimit">
+        {{ broadcastMessage.length }} / {{ broadcastMaxLength }}
+      </div>
+
+      <div class="broadcast-send-row">
+        <button mat-flat-button color="primary" class="btn-sm"
+                [disabled]="broadcastSending || !broadcastMessage.trim() || broadcastOverLimit ||
+                            (broadcastMode === 'guild' && !broadcastChannelId)"
+                (click)="sendBroadcast()">
+          {{ broadcastSending ? 'Sending…' : 'Send' }}
+        </button>
+        @if (broadcastSuccessMsg) { <span class="text-green">{{ broadcastSuccessMsg }}</span> }
+        @if (broadcastError) { <span class="text-red">{{ broadcastError }}</span> }
+      </div>
+
+      @if (broadcastResults) {
+        <div class="broadcast-results">
+          <p class="text-muted no-data">
+            Sent to {{ broadcastSuccessCount }}/{{ broadcastResults.length }} servers
+          </p>
+          @if (broadcastFailures.length > 0) {
+            <mat-chip-set class="ban-chips">
+              @for (r of broadcastFailures; track trackByBroadcastGuildId(0, r)) {
+                <mat-chip class="chip-banned" [matTooltip]="r.error ?? 'Unknown error'">
+                  {{ r.guildName }}
+                </mat-chip>
+              }
+            </mat-chip-set>
+          }
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
   <!-- ── Music module ──────────────────────────────────────────────── -->
   <mat-card appearance="outlined" class="section-card">
     <mat-card-header>

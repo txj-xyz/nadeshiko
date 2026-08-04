@@ -81,6 +81,10 @@ export interface ToggleCommandResponse { name: string; enabled: boolean; }
 export interface GuildToggleResponse { id: string; enabled: boolean; }
 export interface GuildCommandToggleResponse { name: string; guildEnabled: boolean; }
 export interface PauseResponse { isPaused: boolean; }
+export interface MusicSearchResponse { results: QueueTrack[]; }
+export interface QueueSongResponse { playing: boolean; track: QueueTrack; }
+export interface GuildVoiceChannelInfo { id: string; name: string; userCount: number; }
+export interface MoveQueueTrackRequest { direction: 'up' | 'down'; }
 export interface BanListResponse { bannedUserIds: string[]; }
 export interface WebhookResponse { url: string | null; }
 
@@ -91,3 +95,44 @@ export interface LogCategoryInfo {
   enabled: boolean;
 }
 export interface LogCategoryToggleResponse { name: string; enabled: boolean; }
+
+export interface BroadcastResult {
+  guildId: string;
+  guildName: string;
+  success: boolean;
+  error: string | null;
+}
+export interface BroadcastResponse { results: BroadcastResult[]; }
+export interface GuildChannelInfo { id: string; name: string; }
+export interface GuildBroadcastResponse { ok: boolean; error: string | null; }
+
+export interface StarboardConfig {
+  channelId: string | null;
+  channelName: string | null;
+  starLimit: number;
+  allowNsfw: boolean;
+  showJumpLink: boolean;
+  allowSelfStar: boolean;
+  locked: boolean;
+  autoStar: boolean;
+  emojiUnicode: string | null;
+  emojiCustomId: string | null;
+  emojiCustomName: string | null;
+  emojiCustomAnimated: boolean;
+  ignoredChannelIds: string[];
+}
+export interface StarboardCreateRequest { name: string; }
+export interface StarboardSettingsUpdateRequest {
+  starLimit?: number;
+  allowNsfw?: boolean;
+  showJumpLink?: boolean;
+  allowSelfStar?: boolean;
+  locked?: boolean;
+  autoStar?: boolean;
+  emojiUnicode?: string;
+  emojiCustomId?: string;
+  emojiCustomName?: string;
+  emojiCustomAnimated?: boolean;
+  ignoredChannelIds?: string[];
+}
+export interface GuildEmojiInfo { id: string; name: string; animated: boolean; url: string; }

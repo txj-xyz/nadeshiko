@@ -41,6 +41,9 @@ class NadeshikoBot : NadeshikoBase() {
         private set
     lateinit var webhookLogger: WebhookLogger
         private set
+    lateinit var starboardRegistry: StarboardRegistry
+        private set
+    private lateinit var starboardModule: StarboardModule
     val startTime: Instant = Clock.System.now()
 
     // Discord streams a GUILD_CREATE for every guild the bot is already in right
@@ -59,8 +62,10 @@ class NadeshikoBot : NadeshikoBase() {
             guildRegistry = GuildRegistry(database)
             banRegistry = BanRegistry(database)
             logSettings = LogSettings(database)
+            starboardRegistry = StarboardRegistry(database)
         }
         webhookLogger = WebhookLogger(featureRegistry, logSettings)
+        starboardModule = StarboardModule(this, starboardRegistry)
 
         if (rawConfig.dashboard.enabled) {
             val dashboard = DashboardServer(this, rawConfig)
@@ -74,6 +79,7 @@ class NadeshikoBot : NadeshikoBase() {
     }
 
     override suspend fun setupHandlers() {
+        starboardModule.registerListeners()
         bot.on<ChatInputCommandInteractionCreateEvent> {
             registry.handle(interaction)
         }

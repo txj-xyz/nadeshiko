@@ -162,6 +162,24 @@ data class GuildCommandToggleResponse(val name: String, val guildEnabled: Boolea
 data class PauseResponse(val isPaused: Boolean)
 
 @Serializable
+data class MusicSearchResponse(val results: List<QueueTrackInfo>)
+
+@Serializable
+data class QueueSongRequest(val query: String, val index: Int)
+
+@Serializable
+data class QueueSongResponse(val playing: Boolean, val track: QueueTrackInfo)
+
+@Serializable
+data class GuildVoiceChannelInfo(val id: String, val name: String, val userCount: Int)
+
+@Serializable
+data class ConnectVoiceRequest(val channelId: String)
+
+@Serializable
+data class MoveQueueTrackRequest(val direction: String)
+
+@Serializable
 data class BanListResponse(val bannedUserIds: List<String>)
 
 @Serializable
@@ -169,6 +187,31 @@ data class WebhookUpdateRequest(val url: String? = null)
 
 @Serializable
 data class WebhookResponse(val url: String?)
+
+// ── Broadcast (admin only) ────────────────────────────────────────────────
+
+@Serializable
+data class BroadcastRequest(val message: String)
+
+@Serializable
+data class BroadcastResult(
+    val guildId: String,
+    val guildName: String,
+    val success: Boolean,
+    val error: String? = null,
+)
+
+@Serializable
+data class BroadcastResponse(val results: List<BroadcastResult>)
+
+@Serializable
+data class GuildChannelInfo(val id: String, val name: String)
+
+@Serializable
+data class GuildBroadcastRequest(val channelId: String, val message: String)
+
+@Serializable
+data class GuildBroadcastResponse(val ok: Boolean, val error: String? = null)
 
 // ── Log categories ────────────────────────────────────────────────────────
 
@@ -182,3 +225,43 @@ data class LogCategoryInfo(
 
 @Serializable
 data class LogCategoryToggleResponse(val name: String, val enabled: Boolean)
+
+// ── Starboard ────────────────────────────────────────────────────────────
+
+@Serializable
+data class StarboardConfigResponse(
+    val channelId: String?,
+    val channelName: String?,
+    val starLimit: Int,
+    val allowNsfw: Boolean,
+    val showJumpLink: Boolean,
+    val allowSelfStar: Boolean,
+    val locked: Boolean,
+    val autoStar: Boolean,
+    val emojiUnicode: String?,
+    val emojiCustomId: String?,
+    val emojiCustomName: String?,
+    val emojiCustomAnimated: Boolean,
+    val ignoredChannelIds: List<String>,
+)
+
+@Serializable
+data class StarboardCreateRequest(val name: String)
+
+@Serializable
+data class StarboardSettingsUpdateRequest(
+    val starLimit: Int? = null,
+    val allowNsfw: Boolean? = null,
+    val showJumpLink: Boolean? = null,
+    val allowSelfStar: Boolean? = null,
+    val locked: Boolean? = null,
+    val autoStar: Boolean? = null,
+    val emojiUnicode: String? = null,
+    val emojiCustomId: String? = null,
+    val emojiCustomName: String? = null,
+    val emojiCustomAnimated: Boolean? = null,
+    val ignoredChannelIds: List<String>? = null,
+)
+
+@Serializable
+data class GuildEmojiInfo(val id: String, val name: String, val animated: Boolean, val url: String)

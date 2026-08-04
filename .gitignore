@@ -1,4 +1,3 @@
-local.yaml
 *.db
 *.db-shm
 *.db-wal
@@ -49,3 +48,8 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Prod stuff ###
+local.dev.yaml
+local.prod.yaml
+local.yaml

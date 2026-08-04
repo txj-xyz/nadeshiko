@@ -44,3 +44,37 @@ object DisabledLogCategoriesTable : Table("disabled_log_categories") {
     val category = varchar("category", 50)
     override val primaryKey = PrimaryKey(category)
 }
+
+/** Per-guild starboard config — mirrors StarboardRegistry.configs. One row per guild that has created a starboard. */
+object StarboardSettingsTable : Table("starboard_settings") {
+    val guildId = varchar("guild_id", 32)
+    val channelId = varchar("channel_id", 32)
+    val starLimit = integer("star_limit").default(3)
+    val allowNsfw = bool("allow_nsfw").default(false)
+    val showJumpLink = bool("show_jump_link").default(true)
+    val allowSelfStar = bool("allow_self_star").default(false)
+    val locked = bool("locked").default(false)
+    val autoStar = bool("auto_star").default(false)
+    // Exactly one of emojiUnicode or (emojiCustomId, emojiCustomName) is set at a time.
+    val emojiUnicode = varchar("emoji_unicode", 16).nullable().default("⭐")
+    val emojiCustomId = varchar("emoji_custom_id", 32).nullable()
+    val emojiCustomName = varchar("emoji_custom_name", 100).nullable()
+    val emojiCustomAnimated = bool("emoji_custom_animated").default(false)
+    override val primaryKey = PrimaryKey(guildId)
+}
+
+/** Channels excluded from starring — mirrors StarboardRegistry.ignoredChannels. */
+object StarboardIgnoredChannelsTable : Table("starboard_ignored_channels") {
+    val guildId = varchar("guild_id", 32)
+    val channelId = varchar("channel_id", 32)
+    override val primaryKey = PrimaryKey(guildId, channelId)
+}
+
+/** Original message -> starboard post mapping — mirrors StarboardRegistry.entries. */
+object StarboardEntriesTable : Table("starboard_entries") {
+    val originalMessageId = varchar("original_message_id", 32)
+    val guildId = varchar("guild_id", 32)
+    val originalChannelId = varchar("original_channel_id", 32)
+    val starboardMessageId = varchar("starboard_message_id", 32)
+    override val primaryKey = PrimaryKey(originalMessageId)
+}

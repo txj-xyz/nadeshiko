@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,13 +11,19 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../services/auth.service';
 import { StatsService } from '../../services/stats.service';
 import { ApiService } from '../../services/api.service';
-import { BotStats, GuildMusicSessionInfo, CommandInfo, GuildListItem, LogCategoryInfo } from '../../models/models';
+import {
+  BotStats, GuildMusicSessionInfo, CommandInfo, GuildListItem, LogCategoryInfo,
+  BroadcastResult, GuildChannelInfo,
+} from '../../models/models';
+
+// Discord hard-rejects message content over this length.
+const MAX_BROADCAST_LENGTH = 2000;
 
 @Component({
   selector: 'app-global-view',
   standalone: true,
   imports: [
-    RouterLink,
+    RouterLink, FormsModule,
     MatCardModule, MatButtonModule,
     MatSlideToggleModule, MatDividerModule, MatChipsModule, MatTooltipModule,
   ],
@@ -32,6 +39,18 @@ export class GlobalViewComponent implements OnInit, OnDestroy {
   webhookSaving = false;
   webhookSaved = false;
   logCategories: LogCategoryInfo[] = [];
+
+  broadcastMode: 'all' | 'guild' = 'all';
+  broadcastMessage = '';
+  broadcastGuildId = '';
+  broadcastChannelId = '';
+  broadcastChannels: GuildChannelInfo[] = [];
+  broadcastChannelsLoading = false;
+  broadcastSending = false;
+  broadcastResults: BroadcastResult[] | null = null;
+  broadcastSuccessMsg: string | null = null;
+  broadcastError: string | null = null;
+
   private sub?: Subscription;
 
   constructor(
@@ -94,6 +113,83 @@ export class GlobalViewComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.sub?.unsubscribe();
   }
+
+  setBroadcastMode(mode: 'all' | 'guild'): void {
+    this.broadcastMode = mode;
+    this.broadcastResults = null;
+    this.broadcastError = null;
+  }
+
+  onBroadcastGuildChange(guildId: string): void {
+    this.broadcastGuildId = guildId;
+    this.broadcastChannelId = '';
+    this.broadcastChannels = [];
+    if (!guildId) return;
+    this.broadcastChannelsLoading = true;
+    this.api.getGuildChannels(guildId).subscribe({
+      next: channels => { this.broadcastChannels = channels; this.broadcastChannelsLoading = false; },
+      error: () => { this.broadcastChannelsLoading = false; },
+    });
+  }
+
+  get broadcastSuccessCount(): number {
+    return this.broadcastResults?.filter(r => r.success).length ?? 0;
+  }
+
+  get broadcastFailures(): BroadcastResult[] {
+    return this.broadcastResults?.filter(r => !r.success) ?? [];
+  }
+
+  sendBroadcast(): void {
+    const message = this.broadcastMessage.trim();
+    if (!message || message.length > MAX_BROADCAST_LENGTH) return;
+    if (this.broadcastMode === 'guild' && (!this.broadcastGuildId || !this.broadcastChannelId)) return;
+
+    this.broadcastSending = true;
+    this.broadcastResults = null;
+    this.broadcastSuccessMsg = null;
+    this.broadcastError = null;
+
+    if (this.broadcastMode === 'all') {
+      this.api.broadcastToAll(message).subscribe({
+        next: r => {
+          this.broadcastResults = r.results;
+          this.broadcastSending = false;
+          this.broadcastMessage = '';
+        },
+        error: () => {
+          this.broadcastSending = false;
+          this.broadcastError = 'Failed to send broadcast';
+        },
+      });
+    } else {
+      this.api.broadcastToGuildChannel(this.broadcastGuildId, this.broadcastChannelId, message).subscribe({
+        next: r => {
+          this.broadcastSending = false;
+          if (r.ok) {
+            this.broadcastMessage = '';
+            this.broadcastSuccessMsg = 'Message sent';
+            setTimeout(() => (this.broadcastSuccessMsg = null), 3000);
+          } else {
+            this.broadcastError = r.error ?? 'Failed to send message';
+          }
+        },
+        error: e => {
+          this.broadcastSending = false;
+          this.broadcastError = e?.error?.error ?? 'Failed to send message';
+        },
+      });
+    }
+  }
+
+  trackByChannelId(_: number, c: GuildChannelInfo): string { return c.id; }
+  trackByBroadcastGuildId(_: number, r: BroadcastResult): string { return r.guildId; }
+
+  get broadcastOverLimit(): boolean {
+    return this.broadcastMessage.length > MAX_BROADCAST_LENGTH;
+  }
+
+  get broadcastMaxLength(): number { return MAX_BROADCAST_LENGTH; }
 
   get uptimeLabel(): string {
     const s = this.stats?.uptimeSeconds ?? 0;

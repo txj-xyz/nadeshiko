@@ -149,7 +149,27 @@
   &:hover {
     background: var(--dc-surface2);
     .queue-remove { opacity: 1; }
+    .queue-move { opacity: 1; }
   }
+}
+
+.queue-move {
+  opacity: 0;
+  transition: opacity 0.15s;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+
+  i {
+    font-size: 13px;
+    width: 13px;
+    height: 13px;
+    color: var(--dc-muted);
+  }
+
+  &:disabled { opacity: 0.15 !important; }
+  &:hover:not(:disabled) i { color: var(--dc-accent); }
 }
 
 .queue-pos {
@@ -220,6 +240,75 @@
   }
 
   &:hover i { color: var(--dc-red); }
+}
+
+.queue-add {
+  flex-shrink: 0;
+
+  i {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: var(--dc-accent);
+  }
+
+  &:disabled i { color: var(--dc-muted); }
+}
+
+// Music search
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--dc-surface2);
+  border: 1px solid var(--dc-border);
+  border-radius: 6px;
+  padding: 0 10px;
+  flex: 1;
+
+  .search-icon {
+    font-size: 13px;
+    color: var(--dc-muted);
+    flex-shrink: 0;
+  }
+
+  input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--dc-text);
+    font-size: 13px;
+    height: 34px;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.search-results {
+  margin-top: 10px;
+}
+
+// Voice channel connect
+.connect-row {
+  padding: 4px 0;
+
+  a {
+    color: var(--dc-accent);
+    cursor: pointer;
+  }
+}
+
+.voice-channel-select {
+  flex: 1;
+
+  ::ng-deep .mat-mdc-text-field-wrapper { height: 40px; }
 }
 
 // Music session
@@ -318,6 +407,143 @@
   width: 16px;
   height: 16px;
   vertical-align: middle;
+}
+
+// Starboard
+.starboard-create-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.channel-name-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--dc-surface2);
+  border: 1px solid var(--dc-border);
+  border-radius: 6px;
+  padding: 0 10px;
+  flex: 1;
+  max-width: 260px;
+
+  .channel-hash {
+    color: var(--dc-muted);
+    font-weight: 700;
+  }
+
+  input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--dc-text);
+    font-size: 13px;
+    height: 34px;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.starboard-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--dc-border);
+
+  &:last-child { border-bottom: none; }
+}
+
+.starboard-setting-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.starboard-setting-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dc-text);
+}
+
+.starboard-setting-desc {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.starboard-number-input {
+  width: 60px;
+  background: var(--dc-surface2);
+  border: 1px solid var(--dc-border);
+  border-radius: 6px;
+  color: var(--dc-text);
+  font-size: 13px;
+  text-align: center;
+  padding: 6px 4px;
+  outline: none;
+}
+
+.emoji-preview {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
+.emoji-preview-text {
+  margin-right: 4px;
+}
+
+.emoji-menu {
+  padding: 10px;
+  width: 220px;
+}
+
+.emoji-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.emoji-preset-btn {
+  border: 1px solid var(--dc-border);
+  background: var(--dc-surface2);
+  border-radius: 6px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 15px;
+
+  &:hover { background: var(--dc-surface); }
+
+  img { width: 18px; height: 18px; }
+}
+
+.emoji-custom-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    background: var(--dc-surface2);
+    border: 1px solid var(--dc-border);
+    border-radius: 6px;
+    color: var(--dc-text);
+    font-size: 12px;
+    padding: 6px 8px;
+    outline: none;
+  }
+}
+
+.starboard-ignore-select {
+  width: 220px;
+
+  ::ng-deep .mat-mdc-text-field-wrapper { height: 40px; }
 }
 
 .cmd-chip {

@@ -34,6 +34,9 @@ object DatabaseFactory {
                 GuildDisabledCommandsTable,
                 BannedUsersTable,
                 DisabledLogCategoriesTable,
+                StarboardSettingsTable,
+                StarboardIgnoredChannelsTable,
+                StarboardEntriesTable,
             )
 
             // First-run seed: exactly one settings row, matching today's

@@ -5,8 +5,11 @@ import {
   MeResponse, BotStats, GuildListItem, GuildDetailResponse,
   ToggleMusicResponse, ToggleCommandResponse,
   GuildToggleResponse, GuildCommandToggleResponse,
-  PauseResponse, BanListResponse, WebhookResponse,
+  PauseResponse, MusicSearchResponse, QueueSongResponse, BanListResponse, WebhookResponse,
   LogCategoryInfo, LogCategoryToggleResponse,
+  BroadcastResponse, GuildChannelInfo, GuildBroadcastResponse,
+  StarboardConfig, StarboardSettingsUpdateRequest, GuildEmojiInfo,
+  GuildVoiceChannelInfo,
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -71,6 +74,26 @@ export class ApiService {
     return this.http.delete(`/api/guilds/${id}/music/queue/${index}`);
   }
 
+  searchGuildMusic(id: string, query: string): Observable<MusicSearchResponse> {
+    return this.http.get<MusicSearchResponse>(`/api/guilds/${id}/music/search`, { params: { q: query } });
+  }
+
+  queueSearchResult(id: string, query: string, index: number): Observable<QueueSongResponse> {
+    return this.http.post<QueueSongResponse>(`/api/guilds/${id}/music/queue`, { query, index });
+  }
+
+  moveQueueTrack(id: string, index: number, direction: 'up' | 'down'): Observable<unknown> {
+    return this.http.post(`/api/guilds/${id}/music/queue/${index}/move`, { direction });
+  }
+
+  getGuildVoiceChannels(id: string): Observable<GuildVoiceChannelInfo[]> {
+    return this.http.get<GuildVoiceChannelInfo[]>(`/api/guilds/${id}/music/voice-channels`);
+  }
+
+  connectGuildMusic(id: string, channelId: string): Observable<unknown> {
+    return this.http.post(`/api/guilds/${id}/music/connect`, { channelId });
+  }
+
   getGlobalWebhook(): Observable<WebhookResponse> {
     return this.http.get<WebhookResponse>('/api/admin/webhook');
   }
@@ -97,5 +120,37 @@ export class ApiService {
 
   unbanUser(userId: string): Observable<BanListResponse> {
     return this.http.delete<BanListResponse>(`/api/admin/bans/${userId}`);
+  }
+
+  broadcastToAll(message: string): Observable<BroadcastResponse> {
+    return this.http.post<BroadcastResponse>('/api/admin/broadcast', { message });
+  }
+
+  getGuildChannels(guildId: string): Observable<GuildChannelInfo[]> {
+    return this.http.get<GuildChannelInfo[]>(`/api/admin/guilds/${guildId}/channels`);
+  }
+
+  broadcastToGuildChannel(guildId: string, channelId: string, message: string): Observable<GuildBroadcastResponse> {
+    return this.http.post<GuildBroadcastResponse>(`/api/admin/guilds/${guildId}/broadcast`, { channelId, message });
+  }
+
+  getStarboard(guildId: string): Observable<StarboardConfig> {
+    return this.http.get<StarboardConfig>(`/api/guilds/${guildId}/starboard`);
+  }
+
+  createStarboard(guildId: string, name: string): Observable<StarboardConfig> {
+    return this.http.post<StarboardConfig>(`/api/guilds/${guildId}/starboard`, { name });
+  }
+
+  updateStarboardSettings(guildId: string, patch: StarboardSettingsUpdateRequest): Observable<StarboardConfig> {
+    return this.http.put<StarboardConfig>(`/api/guilds/${guildId}/starboard/settings`, patch);
+  }
+
+  getGuildChannelList(guildId: string): Observable<GuildChannelInfo[]> {
+    return this.http.get<GuildChannelInfo[]>(`/api/guilds/${guildId}/channels`);
+  }
+
+  getGuildEmojis(guildId: string): Observable<GuildEmojiInfo[]> {
+    return this.http.get<GuildEmojiInfo[]>(`/api/guilds/${guildId}/emojis`);
   }
 }

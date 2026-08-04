@@ -48,6 +48,22 @@ class GuildMusicManager(
         removed
     }
 
+    /**
+     * Swaps the track at [index] with its neighbor [delta] positions away (-1 up, +1 down).
+     * Returns the moved track, or null if either position is out of bounds.
+     */
+    fun moveTrack(index: Int, delta: Int): Track? = synchronized(_queue) {
+        val list = _queue.toMutableList()
+        val target = index + delta
+        if (index !in list.indices || target !in list.indices) return null
+        val moved = list[index]
+        list[index] = list[target]
+        list[target] = moved
+        _queue.clear()
+        list.forEach { _queue.offer(it) }
+        moved
+    }
+
     suspend fun playNext(): Boolean {
         val next = _queue.poll() ?: return false
         player.playTrack(next)

@@ -12,6 +12,7 @@
     <logger name="config" level="DEBUG"/>
     <logger name="NadeshikoBase" level="DEBUG"/>
     <logger name="NadeshikoBot" level="DEBUG"/>
+    <logger name="dashboard" level="DEBUG"/>
 
     <!-- Kord internals: suppress the noisy rate-limit / dispatcher debug spam -->
     <logger name="dev.kord.gateway.ratelimit" level="WARN"/>
