@@ -55,4 +55,4 @@ local.prod.yaml
 local.yaml
 
 ### ignore assets ###
-/src/main/resources/static/
+!**/src/main/resources.**
