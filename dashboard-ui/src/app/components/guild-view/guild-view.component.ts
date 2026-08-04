@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
@@ -14,6 +14,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatTabsModule } from '@angular/material/tabs';
 import { AuthService } from '../../services/auth.service';
 import { ApiService } from '../../services/api.service';
 import { StatsService } from '../../services/stats.service';
@@ -32,6 +33,7 @@ const STARBOARD_PRESET_EMOJIS = ['⭐', '🌟', '💫', '✨', '🔥', '❤️',
     FormsModule, MatCardModule, MatButtonModule, MatSlideToggleModule,
     MatDividerModule, MatChipsModule, MatTooltipModule, MatTableModule,
     MatMenuModule, MatSelectModule, MatFormFieldModule, MatInputModule,
+    MatTabsModule,
   ],
   templateUrl: './guild-view.component.html',
   styleUrl: './guild-view.component.scss',
@@ -45,6 +47,7 @@ export class GuildViewComponent implements OnInit, OnDestroy {
   searchResults: QueueTrack[] = [];
   searching = false;
   searchError = false;
+  searchAttempted = false;
   queueingIndex: number | null = null;
   movingIndex: number | null = null;
 
@@ -70,6 +73,7 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     readonly auth: AuthService,
     private api: ApiService,
     readonly stats: StatsService,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -175,15 +179,20 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     if (!query || this.searching) return;
     this.searching = true;
     this.searchError = false;
+    this.searchResults = [];
     this.api.searchGuildMusic(this.guildId, query).subscribe({
       next: r => {
         this.searchResults = r.results;
         this.searching = false;
+        this.searchAttempted = true;
+        this.cdr.detectChanges();
       },
       error: () => {
         this.searchResults = [];
         this.searching = false;
         this.searchError = true;
+        this.searchAttempted = true;
+        this.cdr.detectChanges();
       },
     });
   }
@@ -198,6 +207,7 @@ export class GuildViewComponent implements OnInit, OnDestroy {
         this.queueingIndex = null;
         this.searchResults = [];
         this.searchQuery = '';
+        this.searchAttempted = false;
       },
       error: () => (this.queueingIndex = null),
     });

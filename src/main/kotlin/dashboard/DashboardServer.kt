@@ -61,6 +61,12 @@ class DashboardServer(
         // Discord's legacy (unversioned) API returns some fields as numbers
         // where v10 uses strings — lenient parsing accepts both
         isLenient = true
+        // Without this, kotlinx.serialization omits any field whose value equals
+        // its declared default (e.g. `queue: List<...> = emptyList()` when the
+        // queue is actually empty) — the dashboard frontend then sees the key
+        // missing entirely instead of `[]`/false/etc, which crashes any template
+        // binding that assumes the field is always present (e.g. `queue.length`).
+        encodeDefaults = true
     }
     private val httpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
         install(ClientContentNegotiation) { json(json) }
@@ -137,7 +143,20 @@ class DashboardServer(
             is LoadResult.SearchResult -> result.data.tracks
             is LoadResult.TrackLoaded -> listOf(result.data)
             is LoadResult.PlaylistLoaded -> result.data.tracks
-            else -> emptyList()
+            is LoadResult.NoMatches -> {
+                logger.debug("Dashboard search '{}' — Lavalink reported no matches", query)
+                emptyList()
+            }
+            is LoadResult.LoadFailed -> {
+                // Distinct from NoMatches: Lavalink itself errored (source plugin failure,
+                // node issue, etc). Logged at warn so a "results are always empty" report is
+                // diagnosable from the bot logs instead of looking identical to zero matches.
+                logger.warn(
+                    "Dashboard search '{}' failed: {}", query,
+                    result.data.message ?: "unknown Lavalink error",
+                )
+                emptyList()
+            }
         }
     }
 
