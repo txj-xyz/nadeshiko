@@ -56,3 +56,5 @@ local.yaml
 
 ### ignore assets ###
 !**/src/main/resources.**
+/src/main/resources/static
+/src/main/resources/static
