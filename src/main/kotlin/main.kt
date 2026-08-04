@@ -1,7 +1,15 @@
 import command.ISlashCommand
 import command.SlashCommandRegistryImpl
+import command.commands.CoinflipCommand
+import command.commands.ChooseCommand
+import command.commands.EightBallCommand
 import command.commands.HelpCommand
 import command.commands.PingCommand
+import command.commands.PollCommand
+import command.commands.RockPaperScissorsCommand
+import command.commands.RollCommand
+import command.commands.TimestampCommand
+import command.commands.UptimeCommand
 import command.commands.music.*
 import dashboard.*
 import dev.kord.core.event.guild.GuildCreateEvent
@@ -43,7 +51,12 @@ class NadeshikoBot : NadeshikoBase() {
         private set
     lateinit var starboardRegistry: StarboardRegistry
         private set
+    lateinit var musicSettingsRegistry: MusicSettingsRegistry
+        private set
+    lateinit var automodRegistry: AutomodRegistry
+        private set
     private lateinit var starboardModule: StarboardModule
+    private lateinit var automodModule: AutomodModule
     val startTime: Instant = Clock.System.now()
 
     // Discord streams a GUILD_CREATE for every guild the bot is already in right
@@ -63,9 +76,12 @@ class NadeshikoBot : NadeshikoBase() {
             banRegistry = BanRegistry(database)
             logSettings = LogSettings(database)
             starboardRegistry = StarboardRegistry(database)
+            musicSettingsRegistry = MusicSettingsRegistry(database)
+            automodRegistry = AutomodRegistry(database)
         }
         webhookLogger = WebhookLogger(featureRegistry, logSettings)
         starboardModule = StarboardModule(this, starboardRegistry)
+        automodModule = AutomodModule(this, automodRegistry)
 
         if (rawConfig.dashboard.enabled) {
             val dashboard = DashboardServer(this, rawConfig)
@@ -80,6 +96,7 @@ class NadeshikoBot : NadeshikoBase() {
 
     override suspend fun setupHandlers() {
         starboardModule.registerListeners()
+        automodModule.registerListeners()
         bot.on<ChatInputCommandInteractionCreateEvent> {
             registry.handle(interaction)
         }
@@ -119,8 +136,16 @@ class NadeshikoBot : NadeshikoBase() {
         val commands = buildList<ISlashCommand> {
             add(PingCommand())
             add(HelpCommand())
+            add(EightBallCommand())
+            add(CoinflipCommand())
+            add(RollCommand())
+            add(RockPaperScissorsCommand())
+            add(ChooseCommand())
+            add(PollCommand())
+            add(TimestampCommand())
+            add(UptimeCommand())
             if (rawConfig.music.enabled) {
-                musicModule = MusicModule(this@NadeshikoBot, rawConfig.music)
+                musicModule = MusicModule(this@NadeshikoBot, rawConfig.music, musicSettingsRegistry)
                 add(PlayCommand())
                 add(SkipCommand())
                 add(StopCommand())

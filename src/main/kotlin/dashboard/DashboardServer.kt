@@ -51,6 +51,11 @@ private const val MAX_BROADCAST_LENGTH = 2000
 // Number of candidate tracks returned from a dashboard music search.
 private const val MAX_SEARCH_RESULTS = 8
 
+// Keep automod payloads bounded so one dashboard request cannot create an
+// unreasonably large in-memory/SQLite rule set.
+private const val MAX_BANNED_WORDS = 100
+private const val MAX_AUTOMOD_IGNORES = 100
+
 class DashboardServer(
     private val bot: NadeshikoBot,
     private val config: NadeshikoConfig,
@@ -61,6 +66,12 @@ class DashboardServer(
         // Discord's legacy (unversioned) API returns some fields as numbers
         // where v10 uses strings — lenient parsing accepts both
         isLenient = true
+        // Without this, kotlinx.serialization omits any field whose value equals
+        // its declared default (e.g. `queue: List<...> = emptyList()` when the
+        // queue is actually empty) — the dashboard frontend then sees the key
+        // missing entirely instead of `[]`/false/etc, which crashes any template
+        // binding that assumes the field is always present (e.g. `queue.length`).
+        encodeDefaults = true
     }
     private val httpClient = HttpClient(io.ktor.client.engine.cio.CIO) {
         install(ClientContentNegotiation) { json(json) }
@@ -116,6 +127,7 @@ class DashboardServer(
             positionMs = if (track != null) runCatching { manager.player.position }.getOrDefault(0L) else 0L,
             queueSize = manager.queueSize,
             isPaused = manager.isPaused,
+            volume = manager.volume,
         )
     }
 
@@ -126,8 +138,34 @@ class DashboardServer(
         artworkUrl = info.artworkUrl,
     )
 
+    private fun MusicGuildSettings.toResponse() = MusicSettingsResponse(
+        autoDisconnectMinutes = autoDisconnectMinutes,
+        alwaysOn = alwaysOn,
+        defaultVolume = defaultVolume,
+        maxQueueSize = maxQueueSize,
+        allowPlaylists = allowPlaylists,
+    )
+
     private fun isTrackUrl(query: String): Boolean =
         query.startsWith("http://") || query.startsWith("https://")
+
+    // Every dashboard action that changes guild state records itself here so the
+    // Activity tab shows web-panel actions alongside Discord slash commands instead
+    // of only ever showing the latter (which is all CommandUsageLog captured before).
+    private fun logWebAction(guildId: String, session: UserSession, action: String, detail: String? = null) {
+        bot.usageLog.record(
+            UsageEntry(
+                commandName = action,
+                userId = session.discordId,
+                userName = session.username,
+                guildId = guildId,
+                timestamp = Clock.System.now(),
+                success = true,
+                source = LogSource.WEB,
+                detail = detail,
+            )
+        )
+    }
 
     // Plain text is treated as a YouTube search term; a pasted URL (track or playlist)
     // is loaded directly. Either way the caller gets back a pickable list of candidates.
@@ -137,7 +175,20 @@ class DashboardServer(
             is LoadResult.SearchResult -> result.data.tracks
             is LoadResult.TrackLoaded -> listOf(result.data)
             is LoadResult.PlaylistLoaded -> result.data.tracks
-            else -> emptyList()
+            is LoadResult.NoMatches -> {
+                logger.debug("Dashboard search '{}' — Lavalink reported no matches", query)
+                emptyList()
+            }
+            is LoadResult.LoadFailed -> {
+                // Distinct from NoMatches: Lavalink itself errored (source plugin failure,
+                // node issue, etc). Logged at warn so a "results are always empty" report is
+                // diagnosable from the bot logs instead of looking identical to zero matches.
+                logger.warn(
+                    "Dashboard search '{}' failed: {}", query,
+                    result.data.message ?: "unknown Lavalink error",
+                )
+                emptyList()
+            }
         }
     }
 
@@ -388,21 +439,22 @@ class DashboardServer(
                         globallyEnabled = bot.featureRegistry.isCommandEnabled(cmd.name),
                         guildEnabled = bot.guildRegistry.isCommandEnabledForGuild(cmd.name, snowflake),
                         isMusic = cmd.module == CommandModule.MUSIC,
+                        isFun = cmd.module == CommandModule.FUN,
                     )
                 }
 
-                // Usage logs are an admin-only feature
-                val logs = if (session.isAdmin) {
-                    bot.usageLog.getForGuild(guildId).map { e ->
-                        GuildLogEntry(
-                            commandName = e.commandName,
-                            userId = e.userId,
-                            userName = e.userName,
-                            timestamp = e.timestamp.epochSeconds,
-                            success = e.success,
-                        )
-                    }
-                } else emptyList()
+                // Guild managers may inspect activity for the guilds they manage.
+                val logs = bot.usageLog.getForGuild(guildId).map { e ->
+                    GuildLogEntry(
+                        commandName = e.commandName,
+                        userId = e.userId,
+                        userName = e.userName,
+                        timestamp = e.timestamp.epochSeconds,
+                        success = e.success,
+                        source = e.source.name,
+                        detail = e.detail,
+                    )
+                }
 
                 val queue = bot.musicModule?.getManager(snowflake)?.queue?.map { it.toQueueTrackInfo() } ?: emptyList()
 
@@ -435,6 +487,7 @@ class DashboardServer(
                 bot.guildRegistry.setGuildEnabled(snowflake, newEnabled)
                 logger.info("Guild {} {} via dashboard", guildId, if (newEnabled) "enabled" else "disabled")
                 bot.webhookLogger.adminAction("Server `$guildId` **${if (newEnabled) "enabled" else "disabled"}**")
+                logWebAction(guildId, session, "Server toggle", if (newEnabled) "Enabled" else "Disabled")
                 call.respond(GuildToggleResponse(guildId, newEnabled))
             }
 
@@ -449,6 +502,7 @@ class DashboardServer(
                 val snowflake = Snowflake(guildId)
                 bot.musicModule?.stopForGuild(snowflake)
                 logger.info("Music stopped for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Stop & Disconnect")
                 call.respond(mapOf("ok" to true))
             }
 
@@ -465,6 +519,7 @@ class DashboardServer(
                 }
                 val paused = manager.togglePause()
                 logger.info("Music {} for guild {} via dashboard", if (paused) "paused" else "resumed", guildId)
+                logWebAction(guildId, session, if (paused) "Pause" else "Resume")
                 call.respond(PauseResponse(paused))
             }
 
@@ -477,8 +532,28 @@ class DashboardServer(
                 val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
                     call.respond(HttpStatusCode.NotFound); return@post
                 }
+                val skipped = manager.currentTrack?.info?.title
                 manager.skip()
                 logger.info("Track skipped for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Skip Track", skipped)
+                call.respond(mapOf("ok" to true))
+            }
+
+            post("/api/guilds/{id}/music/queue/clear") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                // Only the upcoming queue is cleared — the currently playing track (if any)
+                // keeps playing, matching what "clear queue" means everywhere else in the UI.
+                val clearedCount = manager.queueSize
+                manager.clearQueue()
+                logger.info("Queue cleared for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Clear Queue", "$clearedCount track${if (clearedCount == 1) "" else "s"}")
                 call.respond(mapOf("ok" to true))
             }
 
@@ -498,6 +573,7 @@ class DashboardServer(
                     call.respond(HttpStatusCode.NotFound); return@delete
                 }
                 logger.info("Removed '{}' from queue at {} for guild {} via dashboard", removed.info.title, index, guildId)
+                logWebAction(guildId, session, "Remove From Queue", removed.info.title)
                 call.respond(mapOf("ok" to true))
             }
 
@@ -519,6 +595,7 @@ class DashboardServer(
                     call.respond(HttpStatusCode.BadRequest); return@post
                 }
                 logger.info("Moved '{}' {} in queue for guild {} via dashboard", moved.info.title, body.direction, guildId)
+                logWebAction(guildId, session, "Reorder Queue", "Moved '${moved.info.title}' ${body.direction}")
                 call.respond(mapOf("ok" to true))
             }
 
@@ -551,7 +628,7 @@ class DashboardServer(
                 }
                 val body = call.receive<ConnectVoiceRequest>()
                 val channelId = Snowflake(body.channelId)
-                if (guild.getChannelOfOrNull<VoiceChannel>(channelId) == null) {
+                val voiceChannel = guild.getChannelOfOrNull<VoiceChannel>(channelId) ?: run {
                     call.respond(HttpStatusCode.BadRequest); return@post
                 }
 
@@ -570,7 +647,77 @@ class DashboardServer(
                     call.respond(HttpStatusCode.InternalServerError); return@post
                 }
                 logger.info("Connected to voice channel {} in guild {} via dashboard", channelId, guildId)
+                logWebAction(guildId, session, "Connect To Voice", "#${voiceChannel.name}")
                 call.respond(mapOf("ok" to true))
+            }
+
+            // ── Guild music settings: auto-disconnect timeout, 24/7 mode ───
+
+            get("/api/guilds/{id}/music/settings") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
+                call.respond(settings.toResponse())
+            }
+
+            put("/api/guilds/{id}/music/settings") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<MusicSettingsUpdateRequest>()
+                if (body.autoDisconnectMinutes != null && body.autoDisconnectMinutes !in 1..60) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                if (body.defaultVolume != null && body.defaultVolume !in 1..200) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                if (body.maxQueueSize != null && body.maxQueueSize !in 10..500) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                val snowflake = Snowflake(guildId)
+                val updated = bot.musicSettingsRegistry.updateSettings(
+                    snowflake,
+                    body.autoDisconnectMinutes,
+                    body.alwaysOn,
+                    body.defaultVolume,
+                    body.maxQueueSize,
+                    body.allowPlaylists,
+                )
+                bot.musicModule?.applySettingsChange(snowflake)
+                if (body.defaultVolume != null) {
+                    bot.musicModule?.getManager(snowflake)?.setVolume(updated.defaultVolume)
+                }
+                logger.info(
+                    "Music settings updated for guild {} via dashboard: autoDisconnectMinutes={} alwaysOn={} defaultVolume={} maxQueueSize={} allowPlaylists={}",
+                    guildId, updated.autoDisconnectMinutes, updated.alwaysOn, updated.defaultVolume,
+                    updated.maxQueueSize, updated.allowPlaylists,
+                )
+                logWebAction(
+                    guildId, session, "Update Music Settings",
+                    "Disconnect: ${updated.autoDisconnectMinutes}min · Volume: ${updated.defaultVolume}% · Queue: ${updated.maxQueueSize}",
+                )
+                call.respond(updated.toResponse())
+            }
+
+            put("/api/guilds/{id}/music/volume") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<MusicVolumeUpdateRequest>()
+                if (body.volume !in 1..200) { call.respond(HttpStatusCode.BadRequest); return@put }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@put
+                }
+                val volume = manager.setVolume(body.volume)
+                logWebAction(guildId, session, "Set Music Volume", "$volume%")
+                call.respond(MusicVolumeResponse(volume))
             }
 
             // ── Guild music search / queue-by-search (guild managers) ─────
@@ -602,6 +749,41 @@ class DashboardServer(
                 val body = call.receive<QueueSongRequest>()
                 if (body.query.isBlank()) { call.respond(HttpStatusCode.BadRequest); return@post }
 
+                // A pasted link can resolve to a whole album/playlist, not just one track —
+                // queue everything Lavalink returns for it instead of picking a single index
+                // (index only ever makes sense for a text search's pickable result list).
+                if (isTrackUrl(body.query)) {
+                    val tracks = searchTracks(manager.link, body.query)
+                    val first = tracks.firstOrNull() ?: run {
+                        call.respond(HttpStatusCode.NotFound); return@post
+                    }
+                    val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
+                    if (tracks.size > 1 && !settings.allowPlaylists) {
+                        call.respond(HttpStatusCode.Forbidden); return@post
+                    }
+                    val startedPlaying = manager.currentTrack == null
+                    val available = (settings.maxQueueSize - manager.queueSize).coerceAtLeast(0)
+                    val accepted = if (startedPlaying) tracks.take(available + 1) else tracks.take(available)
+                    if (accepted.isEmpty()) { call.respond(HttpStatusCode.Conflict); return@post }
+                    if (startedPlaying) {
+                        manager.play(first)
+                        manager.enqueueAll(accepted.drop(1))
+                    } else {
+                        manager.enqueueAll(accepted)
+                    }
+                    logger.info(
+                        "{} track(s) from link {} for guild {} via dashboard{}",
+                        accepted.size, if (startedPlaying) "started playing" else "queued", guildId,
+                        if (accepted.size > 1) " (playlist/album)" else "",
+                    )
+                    logWebAction(
+                        guildId, session, if (startedPlaying) "Play Track" else "Queue Track",
+                        if (accepted.size > 1) "${first.info.title} + ${accepted.size - 1} more (playlist)" else first.info.title,
+                    )
+                    call.respond(QueueSongResponse(playing = startedPlaying, track = first.toQueueTrackInfo(), queuedCount = accepted.size))
+                    return@post
+                }
+
                 // Re-run the same search rather than caching results server-side — simplest
                 // option that needs no session-scoped state (see Track's constructor: it can't
                 // be rebuilt from just the encoded id returned by an earlier search response).
@@ -610,11 +792,16 @@ class DashboardServer(
                 }
 
                 val startedPlaying = manager.currentTrack == null
-                if (startedPlaying) manager.player.playTrack(track) else manager.enqueue(track)
+                val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
+                if (!startedPlaying && manager.queueSize >= settings.maxQueueSize) {
+                    call.respond(HttpStatusCode.Conflict); return@post
+                }
+                if (startedPlaying) manager.play(track) else manager.enqueue(track)
                 logger.info(
                     "Track '{}' {} for guild {} via dashboard search",
                     track.info.title, if (startedPlaying) "started playing" else "queued", guildId,
                 )
+                logWebAction(guildId, session, if (startedPlaying) "Play Track" else "Queue Track", track.info.title)
                 call.respond(QueueSongResponse(playing = startedPlaying, track = track.toQueueTrackInfo()))
             }
 
@@ -786,6 +973,7 @@ class DashboardServer(
                 bot.webhookLogger.adminAction(
                     "Command `/$name` toggled **${if (newEnabled) "ON" else "OFF"}** for server `$guildId`"
                 )
+                logWebAction(guildId, session, "Toggle Command", "/$name ${if (newEnabled) "ON" else "OFF"}")
                 call.respond(GuildCommandToggleResponse(name, newEnabled))
             }
 
@@ -839,6 +1027,7 @@ class DashboardServer(
                     }
                     logger.info("Starboard channel #{} created for guild {} via dashboard", channel.name, guildId)
                     bot.webhookLogger.adminAction("Starboard channel <#${channel.id}> created for server `$guildId`")
+                    logWebAction(guildId, session, "Create Starboard", "#${channel.name}")
                     bot.starboardRegistry.createOrReuseChannel(snowflake, channel.id)
                 }
                 call.respond(buildStarboardResponse(guild, config))
@@ -892,6 +1081,7 @@ class DashboardServer(
                 }
 
                 logger.info("Starboard settings updated for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Update Starboard Settings")
                 call.respond(buildStarboardResponse(guild, config))
             }
 
@@ -927,6 +1117,155 @@ class DashboardServer(
                     )
                 }
                 call.respond(emojis)
+            }
+
+            // ── Bot nickname (guild managers) ──────────────────────────────
+
+            get("/api/guilds/{id}/nickname") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@get }
+                val guild = bot.bot.getGuildOrNull(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@get
+                }
+                val member = guild.getMemberOrNull(bot.bot.selfId)
+                call.respond(NicknameResponse(member?.nickname))
+            }
+
+            put("/api/guilds/{id}/nickname") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                if (!bot.isKordInitialized) { call.respond(HttpStatusCode.ServiceUnavailable); return@put }
+                val guild = bot.bot.getGuildOrNull(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@put
+                }
+                val body = call.receive<NicknameUpdateRequest>()
+                val trimmed = body.nickname?.trim()?.ifEmpty { null }
+                if (trimmed != null && trimmed.length > 32) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                runCatching {
+                    guild.editSelfNickname(trimmed, reason = "Changed via dashboard by ${session.username}")
+                }.onFailure {
+                    logger.error("Failed to set nickname for guild {}", guildId, it)
+                    call.respond(HttpStatusCode.InternalServerError); return@put
+                }
+                logger.info("Nickname set to '{}' for guild {} via dashboard", trimmed, guildId)
+                logWebAction(guildId, session, "Update Nickname", trimmed ?: "(cleared)")
+                call.respond(NicknameResponse(trimmed))
+            }
+
+            // ── Automod (guild managers) ────────────────────────────────────
+
+            get("/api/guilds/{id}/automod") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@get
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@get }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@get }
+                call.respond(buildAutomodResponse(Snowflake(guildId)))
+            }
+
+            put("/api/guilds/{id}/automod/settings") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<AutomodSettingsUpdateRequest>()
+                if (body.mentionSpamThreshold != null && body.mentionSpamThreshold !in 0..50) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                if (body.capsSpamThreshold != null && body.capsSpamThreshold !in 0..100) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                if (body.timeoutSeconds != null && body.timeoutSeconds !in 30..3600) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                val action = body.action?.let {
+                    runCatching { AutomodAction.valueOf(it) }.getOrNull() ?: run {
+                        call.respond(HttpStatusCode.BadRequest); return@put
+                    }
+                }
+                val snowflake = Snowflake(guildId)
+                bot.automodRegistry.updateSettings(
+                    snowflake,
+                    AutomodSettingsPatch(
+                        enabled = body.enabled,
+                        linkFilterEnabled = body.linkFilterEnabled,
+                        mentionSpamThreshold = body.mentionSpamThreshold,
+                        capsSpamThreshold = body.capsSpamThreshold,
+                        action = action,
+                        timeoutSeconds = body.timeoutSeconds,
+                    ),
+                )
+                logger.info("Automod settings updated for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Update Automod Settings")
+                call.respond(buildAutomodResponse(snowflake))
+            }
+
+            put("/api/guilds/{id}/automod/banned-words") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<AutomodBannedWordsUpdateRequest>()
+                if (body.words.size > MAX_BANNED_WORDS || body.words.any { it.trim().length > 200 }) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                val snowflake = Snowflake(guildId)
+                bot.automodRegistry.setBannedWords(snowflake, body.words.toSet())
+                logger.info("Automod banned words updated for guild {} via dashboard ({} word(s))", guildId, body.words.size)
+                logWebAction(guildId, session, "Update Banned Words", "${body.words.size} word(s)")
+                call.respond(buildAutomodResponse(snowflake))
+            }
+
+            put("/api/guilds/{id}/automod/ignored-channels") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<AutomodIgnoredChannelsUpdateRequest>()
+                if (body.channelIds.size > MAX_AUTOMOD_IGNORES || body.channelIds.any { it.toULongOrNull() == null }) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                val snowflake = Snowflake(guildId)
+                val guild = bot.bot.getGuildOrNull(snowflake) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@put
+                }
+                val guildChannelIds = listGuildTextChannels(guild).map { it.id }.toSet()
+                if (body.channelIds.any { it !in guildChannelIds }) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                bot.automodRegistry.setIgnoredChannels(snowflake, body.channelIds.map { Snowflake(it) }.toSet())
+                logger.info("Automod ignored channels updated for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Update Automod Ignored Channels")
+                call.respond(buildAutomodResponse(snowflake))
+            }
+
+            put("/api/guilds/{id}/automod/ignored-users") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@put
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@put }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@put }
+                val body = call.receive<AutomodIgnoredUsersUpdateRequest>()
+                if (body.userIds.size > MAX_AUTOMOD_IGNORES || body.userIds.any { it.toULongOrNull() == null }) {
+                    call.respond(HttpStatusCode.BadRequest); return@put
+                }
+                val snowflake = Snowflake(guildId)
+                bot.automodRegistry.setIgnoredUsers(snowflake, body.userIds.map { Snowflake(it) }.toSet())
+                logger.info("Automod ignored users updated for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Update Automod Ignored Users")
+                call.respond(buildAutomodResponse(snowflake))
             }
 
             // ── WebSocket: live global stats ──────────────────────────────
@@ -967,6 +1306,7 @@ class DashboardServer(
                     positionMs = if (track != null) runCatching { manager.player.position }.getOrDefault(0L) else 0L,
                     queueSize = manager.queueSize,
                     isPaused = manager.isPaused,
+                    volume = manager.volume,
                 )
             } ?: emptyList()
         } else emptyList()
@@ -983,6 +1323,7 @@ class DashboardServer(
                     description = cmd.description,
                     enabled = bot.featureRegistry.isCommandEnabled(cmd.name),
                     isMusic = cmd.module == CommandModule.MUSIC,
+                    isFun = cmd.module == CommandModule.FUN,
                 )
             },
         )
@@ -992,6 +1333,27 @@ class DashboardServer(
         val bytes = ByteArray(24)
         SecureRandom().nextBytes(bytes)
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    // ── Automod helpers ────────────────────────────────────────────────────
+
+    private fun buildAutomodResponse(guildId: Snowflake): AutomodConfigResponse {
+        val config = bot.automodRegistry.getConfig(guildId)
+        return AutomodConfigResponse(
+            enabled = config.enabled,
+            linkFilterEnabled = config.linkFilterEnabled,
+            mentionSpamThreshold = config.mentionSpamThreshold,
+            capsSpamThreshold = config.capsSpamThreshold,
+            action = config.action.name,
+            timeoutSeconds = config.timeoutSeconds,
+            bannedWords = bot.automodRegistry.getBannedWords(guildId).sorted(),
+            ignoredChannelIds = bot.automodRegistry.getIgnoredChannels(guildId)
+                .map { it.toString() }
+                .sorted(),
+            ignoredUserIds = bot.automodRegistry.getIgnoredUsers(guildId)
+                .map { it.toString() }
+                .sorted(),
+        )
     }
 
     // ── Starboard helpers ───────────────────────────────────────────────────

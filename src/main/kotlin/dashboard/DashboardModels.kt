@@ -74,6 +74,7 @@ data class GuildMusicSessionInfo(
     val positionMs: Long,
     val queueSize: Int,
     val isPaused: Boolean,
+    val volume: Int,
 )
 
 @Serializable
@@ -82,6 +83,7 @@ data class CommandInfo(
     val description: String,
     val enabled: Boolean,
     val isMusic: Boolean,
+    val isFun: Boolean,
 )
 
 // ── REST responses ────────────────────────────────────────────────────────
@@ -141,6 +143,7 @@ data class GuildCommandState(
     val globallyEnabled: Boolean,
     val guildEnabled: Boolean,
     val isMusic: Boolean,
+    val isFun: Boolean,
 )
 
 @Serializable
@@ -150,6 +153,8 @@ data class GuildLogEntry(
     val userName: String,
     val timestamp: Long,
     val success: Boolean,
+    val source: String,
+    val detail: String? = null,
 )
 
 @Serializable
@@ -168,10 +173,34 @@ data class MusicSearchResponse(val results: List<QueueTrackInfo>)
 data class QueueSongRequest(val query: String, val index: Int)
 
 @Serializable
-data class QueueSongResponse(val playing: Boolean, val track: QueueTrackInfo)
+data class QueueSongResponse(val playing: Boolean, val track: QueueTrackInfo, val queuedCount: Int = 1)
 
 @Serializable
 data class GuildVoiceChannelInfo(val id: String, val name: String, val userCount: Int)
+
+@Serializable
+data class MusicSettingsResponse(
+    val autoDisconnectMinutes: Int,
+    val alwaysOn: Boolean,
+    val defaultVolume: Int,
+    val maxQueueSize: Int,
+    val allowPlaylists: Boolean,
+)
+
+@Serializable
+data class MusicSettingsUpdateRequest(
+    val autoDisconnectMinutes: Int? = null,
+    val alwaysOn: Boolean? = null,
+    val defaultVolume: Int? = null,
+    val maxQueueSize: Int? = null,
+    val allowPlaylists: Boolean? = null,
+)
+
+@Serializable
+data class MusicVolumeUpdateRequest(val volume: Int)
+
+@Serializable
+data class MusicVolumeResponse(val volume: Int)
 
 @Serializable
 data class ConnectVoiceRequest(val channelId: String)
@@ -265,3 +294,45 @@ data class StarboardSettingsUpdateRequest(
 
 @Serializable
 data class GuildEmojiInfo(val id: String, val name: String, val animated: Boolean, val url: String)
+
+// ── Bot nickname (guild managers) ──────────────────────────────────────────
+
+@Serializable
+data class NicknameResponse(val nickname: String?)
+
+@Serializable
+data class NicknameUpdateRequest(val nickname: String?)
+
+// ── Automod (guild managers) ───────────────────────────────────────────────
+
+@Serializable
+data class AutomodConfigResponse(
+    val enabled: Boolean,
+    val linkFilterEnabled: Boolean,
+    val mentionSpamThreshold: Int,
+    val capsSpamThreshold: Int,
+    val action: String,
+    val timeoutSeconds: Int,
+    val bannedWords: List<String>,
+    val ignoredChannelIds: List<String>,
+    val ignoredUserIds: List<String>,
+)
+
+@Serializable
+data class AutomodSettingsUpdateRequest(
+    val enabled: Boolean? = null,
+    val linkFilterEnabled: Boolean? = null,
+    val mentionSpamThreshold: Int? = null,
+    val capsSpamThreshold: Int? = null,
+    val action: String? = null,
+    val timeoutSeconds: Int? = null,
+)
+
+@Serializable
+data class AutomodBannedWordsUpdateRequest(val words: List<String>)
+
+@Serializable
+data class AutomodIgnoredChannelsUpdateRequest(val channelIds: List<String>)
+
+@Serializable
+data class AutomodIgnoredUsersUpdateRequest(val userIds: List<String>)

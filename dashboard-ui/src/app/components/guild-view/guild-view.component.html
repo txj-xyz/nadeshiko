@@ -20,375 +20,729 @@
       <!-- Bot admins only: enable/disable the bot for this server -->
       @if (auth.isAdmin) {
         <button mat-stroked-button [class.btn-red]="detail.enabled" [class.btn-accent]="!detail.enabled"
-                (click)="toggleGuild()">
-          {{ detail.enabled ? 'Disable Server' : 'Enable Server' }}
+                [disabled]="togglingGuild" (click)="toggleGuild()">
+          {{ togglingGuild ? 'Saving…' : (detail.enabled ? 'Disable Server' : 'Enable Server') }}
         </button>
       }
     </mat-card-content>
   </mat-card>
 
-  <!-- ── Music Player ──────────────────────────────────────────────── -->
-  <mat-card appearance="outlined" class="section-card">
-    <mat-card-header>
-      <mat-card-title>Music</mat-card-title>
-      @if (detail.musicSession) {
-        <div class="music-actions">
-          <button mat-stroked-button class="btn-sm" (click)="pauseMusic()"
-                  [matTooltip]="detail.musicSession.isPaused ? 'Resume playback' : 'Pause playback'">
-            <i class="fa-solid" [class.fa-play]="detail.musicSession.isPaused"
-               [class.fa-pause]="!detail.musicSession.isPaused"></i>
-            {{ detail.musicSession.isPaused ? 'Resume' : 'Pause' }}
-          </button>
-          <button mat-stroked-button class="btn-sm" (click)="skipTrack()" matTooltip="Skip to next track">
-            <i class="fa-solid fa-forward-step"></i> Skip
-          </button>
-          <button mat-stroked-button class="btn-sm btn-red-ghost" (click)="stopMusic()">
-            <i class="fa-solid fa-stop"></i> Stop &amp; Disconnect
-          </button>
-        </div>
-      }
-    </mat-card-header>
-    <mat-card-content>
-      @if (detail.musicSession; as s) {
-        <div class="session-track">{{ s.currentTrack ?? 'Unknown' }}</div>
-        <div class="session-meta">
-          <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
-          <mat-chip-set>
-            <mat-chip>{{ s.queueSize }} in queue</mat-chip>
-            @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
-          </mat-chip-set>
-        </div>
-        <div class="progress-bar-container">
-          <div class="fill" [style.width.%]="progressPct(s.positionMs, s.durationMs)"></div>
-        </div>
+  <!-- ── Sectioned panel ───────────────────────────────────────────── -->
+  <mat-card appearance="outlined" class="guild-panel-card">
+    <div class="guild-panel">
 
-        <!-- Search -->
-        <div class="search-row">
-          <div class="search-field">
-            <i class="fa-solid fa-magnifying-glass search-icon"></i>
-            <input matInput placeholder="Search for a song, or paste a YouTube/Spotify link…" [(ngModel)]="searchQuery"
-                   (keydown.enter)="searchMusic()">
-          </div>
-          <button mat-flat-button color="primary" [disabled]="searching || !searchQuery.trim()"
-                  (click)="searchMusic()">
-            {{ searching ? 'Searching…' : 'Search' }}
-          </button>
-        </div>
-        @if (searchError) {
-          <div class="queue-stub text-muted">
-            <i class="fa-solid fa-triangle-exclamation queue-icon"></i>
-            Search failed — try again
-          </div>
-        }
-        @if (searchResults.length > 0) {
-          <div class="queue-list search-results">
-            @for (r of searchResults; track trackBySearchIdx($index, r)) {
-              <div class="queue-row">
-                @if (r.artworkUrl) {
-                  <img class="queue-art" [src]="r.artworkUrl" alt="">
-                } @else {
-                  <div class="queue-art queue-art-placeholder"><i class="fa-solid fa-music"></i></div>
-                }
-                <div class="queue-info">
-                  <div class="queue-title">{{ r.title }}</div>
-                  @if (r.author) { <div class="queue-author text-muted">{{ r.author }}</div> }
+      <!-- Category sidebar ─────────────────────────────────────────── -->
+      <nav class="guild-nav">
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'general'"
+                (click)="activeSection = 'general'">
+          <i class="fa-solid fa-gear"></i> General
+        </button>
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'music'"
+                (click)="activeSection = 'music'">
+          <i class="fa-solid fa-music"></i> Music
+        </button>
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'commands'"
+                (click)="activeSection = 'commands'">
+          <i class="fa-solid fa-sliders"></i> Commands
+        </button>
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'automod'"
+                (click)="activeSection = 'automod'">
+          <i class="fa-solid fa-shield-halved"></i> AutoMod
+        </button>
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'starboard'"
+                (click)="activeSection = 'starboard'">
+          <i class="fa-solid fa-star"></i> Starboard
+        </button>
+        <button type="button" class="guild-nav-item" [class.active]="activeSection === 'activity'"
+                (click)="activeSection = 'activity'">
+          <i class="fa-solid fa-clock-rotate-left"></i> Activity
+        </button>
+      </nav>
+
+      <!-- Section content ──────────────────────────────────────────── -->
+      <div class="guild-content">
+        @switch (activeSection) {
+
+          <!-- General ────────────────────────────────────────────────── -->
+          @case ('general') {
+            <div class="tab-body settings-page">
+              <div class="settings-page-header">
+                <div class="settings-page-icon"><i class="fa-solid fa-gear"></i></div>
+                <div>
+                  <h2>General</h2>
+                  <p>Customize how Nadeshiko appears and behaves in this server.</p>
                 </div>
-                <span class="queue-duration text-muted">{{ formatDuration(r.durationMs) }}</span>
-                <button mat-icon-button class="queue-add" matTooltip="Add to queue"
-                        [disabled]="queueingIndex !== null"
-                        (click)="queueSearchResult($index)">
-                  <i class="fa-solid" [class.fa-plus]="queueingIndex !== $index"
-                     [class.fa-spinner]="queueingIndex === $index" [class.fa-spin]="queueingIndex === $index"></i>
-                </button>
               </div>
-            }
-          </div>
-        }
 
-        <!-- Queue -->
-        @if (detail.queue.length > 0) {
-          <div class="queue-list">
-            <div class="queue-header text-muted">
-              <i class="fa-solid fa-list queue-icon"></i>
-              Up next — {{ detail.queue.length }} track{{ detail.queue.length === 1 ? '' : 's' }}
-            </div>
-            @for (t of detail.queue; track trackByQueueIdx($index, t)) {
-              <div class="queue-row">
-                <span class="queue-pos text-muted">{{ $index + 1 }}</span>
-                @if (t.artworkUrl) {
-                  <img class="queue-art" [src]="t.artworkUrl" alt="">
-                } @else {
-                  <div class="queue-art queue-art-placeholder"><i class="fa-solid fa-music"></i></div>
-                }
-                <div class="queue-info">
-                  <div class="queue-title">{{ t.title }}</div>
-                  @if (t.author) { <div class="queue-author text-muted">{{ t.author }}</div> }
+              <section class="settings-group">
+                <div class="settings-group-header">
+                  <i class="fa-solid fa-robot"></i>
+                  <div>
+                    <h3>Bot identity</h3>
+                    <p>The nickname only changes in {{ detail.name }}.</p>
+                  </div>
                 </div>
-                <span class="queue-duration text-muted">{{ formatDuration(t.durationMs) }}</span>
-                <button mat-icon-button class="queue-move" matTooltip="Move up"
-                        [disabled]="$index === 0 || movingIndex !== null"
-                        (click)="moveQueueTrack($index, 'up')">
-                  <i class="fa-solid fa-chevron-up"></i>
-                </button>
-                <button mat-icon-button class="queue-move" matTooltip="Move down"
-                        [disabled]="$index === detail.queue.length - 1 || movingIndex !== null"
-                        (click)="moveQueueTrack($index, 'down')">
-                  <i class="fa-solid fa-chevron-down"></i>
-                </button>
-                <button mat-icon-button class="queue-remove" matTooltip="Remove from queue"
-                        (click)="removeQueueTrack($index)">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="queue-stub text-muted">
-            <i class="fa-solid fa-list queue-icon"></i>
-            Queue is empty
-          </div>
-        }
-      } @else {
-        <div class="connect-row">
-          <p class="text-muted no-data">Not connected to a voice channel</p>
-          @if (voiceChannelsLoading) {
-            <p class="text-muted">Loading voice channels…</p>
-          } @else if (voiceChannels.length > 0) {
-            <div class="search-row">
-              <mat-form-field appearance="outline" class="voice-channel-select">
-                <mat-select [(value)]="selectedVoiceChannelId" placeholder="Choose a voice channel">
-                  @for (c of voiceChannels; track trackByVoiceChannelId(0, c)) {
-                    <mat-option [value]="c.id">
-                      {{ c.name }} @if (c.userCount > 0) { ({{ c.userCount }}) }
-                    </mat-option>
-                  }
-                </mat-select>
-              </mat-form-field>
-              <button mat-flat-button color="primary" [disabled]="!selectedVoiceChannelId || connecting"
-                      (click)="connectToVoice()">
-                {{ connecting ? 'Connecting…' : 'Connect' }}
-              </button>
-            </div>
-          } @else {
-            <p class="text-muted">No voice channels found — <a (click)="loadVoiceChannels()">refresh</a></p>
-          }
-        </div>
-      }
-    </mat-card-content>
-  </mat-card>
-
-  <!-- ── Commands ─────────────────────────────────────────────────── -->
-  <mat-card appearance="outlined" class="section-card">
-    <mat-card-header>
-      <mat-card-title>Commands</mat-card-title>
-      <span class="card-header-note text-muted">Toggle commands for this server</span>
-    </mat-card-header>
-    <mat-card-content>
-      @if (detail.commands.length > 0) {
-        <div class="cmd-grid">
-          @for (cmd of detail.commands; track trackByName(0, cmd)) {
-            <mat-card appearance="outlined" class="cmd-card"
-                      [class.cmd-dimmed]="!cmd.globallyEnabled || !cmd.guildEnabled">
-              <mat-card-content class="cmd-card-content">
-                <div class="cmd-info">
-                  <div class="cmd-name"><span class="text-accent">/</span>{{ cmd.name }}</div>
-                  <div class="cmd-desc text-muted">{{ cmd.description }}</div>
-                  @if (cmd.isMusic) { <span class="cmd-chip music">music</span> }
-                  @if (!cmd.globallyEnabled) { <span class="cmd-chip off">globally off</span> }
-                </div>
-                <mat-slide-toggle
-                  [checked]="cmd.guildEnabled"
-                  [disabled]="!cmd.globallyEnabled"
-                  [matTooltip]="!cmd.globallyEnabled ? 'Disabled globally by admin' : 'Toggle for this server'"
-                  (change)="toggleCommand(cmd, $event)">
-                </mat-slide-toggle>
-              </mat-card-content>
-            </mat-card>
-          }
-        </div>
-      } @else {
-        <p class="text-muted no-data">No commands registered yet</p>
-      }
-    </mat-card-content>
-  </mat-card>
-
-  <!-- ── Starboard ────────────────────────────────────────────────── -->
-  <mat-card appearance="outlined" class="section-card">
-    <mat-card-header>
-      <mat-card-title>Starboard</mat-card-title>
-      @if (starboard?.channelName) {
-        <span class="card-header-note text-muted">#{{ starboard!.channelName }}</span>
-      }
-    </mat-card-header>
-    <mat-card-content>
-      @if (starboard) {
-        @if (!starboard.channelId) {
-          <div class="starboard-create-row">
-            <div class="channel-name-field">
-              <span class="channel-hash">#</span>
-              <input matInput placeholder="starboard" [(ngModel)]="starboardNewChannelName"
-                     (keydown.enter)="createStarboard()">
-            </div>
-            <button mat-flat-button color="primary" [disabled]="starboardCreating || !starboardNewChannelName.trim()"
-                    (click)="createStarboard()">
-              Create
-            </button>
-          </div>
-        } @else {
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Star limit</div>
-              <div class="starboard-setting-desc text-muted">Stars required before a message is posted (1–25)</div>
-            </div>
-            <input matInput type="number" min="1" max="25" class="starboard-number-input"
-                   [value]="starboard.starLimit" (change)="onStarLimitChange($event)">
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Allow NSFW Content</div>
-              <div class="starboard-setting-desc text-muted">Embed images from messages starred in NSFW channels</div>
-            </div>
-            <mat-slide-toggle [checked]="starboard.allowNsfw" (change)="toggleAllowNsfw($event)" />
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Show Jump Link</div>
-              <div class="starboard-setting-desc text-muted">Adds a field with a jump link to the original message</div>
-            </div>
-            <mat-slide-toggle [checked]="starboard.showJumpLink" (change)="toggleShowJumpLink($event)" />
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Allow Self Starring</div>
-              <div class="starboard-setting-desc text-muted">Counts stars added to members' own messages</div>
-            </div>
-            <mat-slide-toggle [checked]="starboard.allowSelfStar" (change)="toggleAllowSelfStar($event)" />
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Lock Starboard</div>
-              <div class="starboard-setting-desc text-muted">Temporarily disable the starboard</div>
-            </div>
-            <mat-slide-toggle [checked]="starboard.locked" (change)="toggleLocked($event)" />
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Automatically Star New Entries</div>
-              <div class="starboard-setting-desc text-muted">The bot will add a star to any fresh entries</div>
-            </div>
-            <mat-slide-toggle [checked]="starboard.autoStar" (change)="toggleAutoStar($event)" />
-          </div>
-
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Starboard emoji</div>
-              <div class="starboard-setting-desc text-muted">Used instead of ⭐ for starboard reactions</div>
-            </div>
-            <button mat-stroked-button class="btn-sm" [matMenuTriggerFor]="emojiMenu">
-              @if (starboard.emojiCustomId) {
-                <img class="emoji-preview" [src]="customEmojiUrl(starboard)" [alt]="starboard.emojiCustomName">
-              } @else {
-                <span class="emoji-preview-text">{{ starboard.emojiUnicode }}</span>
-              }
-              Change
-            </button>
-            <mat-menu #emojiMenu="matMenu">
-              <div class="emoji-menu" (click)="$event.stopPropagation()">
-                <div class="emoji-preset-grid">
-                  @for (e of starboardPresetEmojis; track e) {
-                    <button type="button" class="emoji-preset-btn" (click)="selectPresetEmoji(e)">{{ e }}</button>
-                  }
-                </div>
-                @if (starboardEmojis.length > 0) {
-                  <mat-divider />
-                  <div class="emoji-preset-grid">
-                    @for (e of starboardEmojis; track trackByEmojiId(0, e)) {
-                      <button type="button" class="emoji-preset-btn" [matTooltip]="e.name" (click)="selectCustomEmoji(e)">
-                        <img [src]="e.url" [alt]="e.name">
+                <div class="settings-row settings-row-stacked">
+                  <div class="settings-copy">
+                    <div class="settings-name">Server nickname</div>
+                    <div class="settings-description">Leave blank to restore the bot's Discord username.</div>
+                  </div>
+                  @if (nicknameLoaded) {
+                    <div class="settings-inline nickname-editor">
+                      <input matInput class="settings-text-input" maxlength="32" placeholder="Nadeshiko"
+                             [(ngModel)]="nickname" (ngModelChange)="nicknameSaved = false"
+                             (keydown.enter)="saveNickname()">
+                      <span class="character-count">{{ nickname.length }}/32</span>
+                      <button mat-flat-button color="primary" [disabled]="savingNickname || nickname.length > 32"
+                              (click)="saveNickname()">
+                        <i class="fa-solid" [class.fa-floppy-disk]="!savingNickname"
+                           [class.fa-spinner]="savingNickname" [class.fa-spin]="savingNickname"></i>
+                        {{ savingNickname ? 'Saving…' : 'Save nickname' }}
                       </button>
+                    </div>
+                    @if (nicknameSaved) { <div class="settings-success"><i class="fa-solid fa-check"></i> Nickname saved</div> }
+                    @if (nicknameError) { <div class="settings-error">{{ nicknameError }}</div> }
+                  } @else {
+                    <div class="settings-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading nickname…</div>
+                  }
+                </div>
+              </section>
+            </div>
+          }
+
+          <!-- Music ──────────────────────────────────────────────────── -->
+          @case ('music') {
+            <div class="tab-body">
+              @if (musicSettings) {
+                <div class="music-settings-row">
+                  <div class="music-setting">
+                    <span class="music-setting-label">Auto-disconnect after</span>
+                    <input matInput type="number" min="1" max="60" class="auto-disconnect-input"
+                           [value]="musicSettings.autoDisconnectMinutes"
+                           [disabled]="musicSettings.alwaysOn || savingMusicSettings"
+                           (change)="onAutoDisconnectChange($event)">
+                    <span class="music-setting-label">min</span>
+                  </div>
+                  <div class="music-setting">
+                    <span class="music-setting-label">24/7 Mode</span>
+                    <mat-slide-toggle [checked]="musicSettings.alwaysOn" [disabled]="savingMusicSettings"
+                                       (change)="toggleAlwaysOn($event)"
+                                       matTooltip="Keep the bot connected even when the voice channel is empty">
+                    </mat-slide-toggle>
+                  </div>
+                  <div class="music-setting">
+                    <span class="music-setting-label">Default volume</span>
+                    <input matInput type="number" min="1" max="200" class="auto-disconnect-input"
+                           [value]="musicSettings.defaultVolume" [disabled]="savingMusicSettings"
+                           (change)="onDefaultVolumeChange($event)">
+                    <span class="music-setting-label">%</span>
+                  </div>
+                  <div class="music-setting">
+                    <span class="music-setting-label">Queue limit</span>
+                    <input matInput type="number" min="10" max="500" class="auto-disconnect-input"
+                           [value]="musicSettings.maxQueueSize" [disabled]="savingMusicSettings"
+                           (change)="onMaxQueueSizeChange($event)">
+                    <span class="music-setting-label">tracks</span>
+                  </div>
+                  <div class="music-setting">
+                    <span class="music-setting-label">Allow playlists</span>
+                    <mat-slide-toggle [checked]="musicSettings.allowPlaylists" [disabled]="savingMusicSettings"
+                                      (change)="togglePlaylists($event)"></mat-slide-toggle>
+                  </div>
+                  @if (savingMusicSettings) {
+                    <i class="fa-solid fa-spinner fa-spin music-setting-saving" matTooltip="Saving…"></i>
+                  }
+                </div>
+              }
+              @if (detail.musicSession) {
+                <div class="tab-action-bar">
+                  <div class="music-actions">
+                    <button mat-stroked-button class="btn-sm" (click)="pauseMusic()" [disabled]="pausing"
+                            [matTooltip]="detail.musicSession.isPaused ? 'Resume playback' : 'Pause playback'">
+                      <i class="fa-solid" [class.fa-play]="detail.musicSession.isPaused && !pausing"
+                         [class.fa-pause]="!detail.musicSession.isPaused && !pausing"
+                         [class.fa-spinner]="pausing" [class.fa-spin]="pausing"></i>
+                      {{ detail.musicSession.isPaused ? 'Resume' : 'Pause' }}
+                    </button>
+                    <button mat-stroked-button class="btn-sm" (click)="skipTrack()" [disabled]="skipping" matTooltip="Skip to next track">
+                      <i class="fa-solid" [class.fa-forward-step]="!skipping" [class.fa-spinner]="skipping" [class.fa-spin]="skipping"></i>
+                      {{ skipping ? 'Skipping…' : 'Skip' }}
+                    </button>
+                    <button mat-stroked-button class="btn-sm btn-red-ghost" (click)="stopMusic()" [disabled]="stopping">
+                      <i class="fa-solid" [class.fa-stop]="!stopping" [class.fa-spinner]="stopping" [class.fa-spin]="stopping"></i>
+                      {{ stopping ? 'Stopping…' : 'Stop & Disconnect' }}
+                    </button>
+                  </div>
+                </div>
+              }
+
+              @if (detail.musicSession; as s) {
+                <div class="session-track">{{ s.currentTrack ?? 'Unknown' }}</div>
+                <div class="session-meta">
+                  <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
+                  <mat-chip-set>
+                    <mat-chip>{{ s.queueSize }} in queue</mat-chip>
+                    @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
+                  </mat-chip-set>
+                </div>
+                <div class="progress-bar-container">
+                  <div class="fill" [style.width.%]="progressPct(s.positionMs, s.durationMs)"></div>
+                </div>
+
+                <div class="volume-control" [class.saving]="settingVolume">
+                  <button type="button" class="volume-step" [disabled]="settingVolume || s.volume <= 1"
+                          (click)="setMusicVolume(s.volume - 10)" aria-label="Lower volume">
+                    <i class="fa-solid fa-volume-low"></i>
+                  </button>
+                  <input type="range" min="1" max="200" step="1" [value]="s.volume"
+                         [disabled]="settingVolume" (change)="onMusicVolumeChange($event)"
+                         aria-label="Music volume">
+                  <span class="volume-value">{{ s.volume }}%</span>
+                  <button type="button" class="volume-step" [disabled]="settingVolume || s.volume >= 200"
+                          (click)="setMusicVolume(s.volume + 10)" aria-label="Raise volume">
+                    <i class="fa-solid fa-volume-high"></i>
+                  </button>
+                </div>
+
+                <!-- Search -->
+                <div class="search-row">
+                  <div class="search-field">
+                    <i class="fa-solid" [class.fa-magnifying-glass]="!isUrlQuery" [class.fa-link]="isUrlQuery"></i>
+                    <input matInput placeholder="Search for a song, or paste a YouTube/Spotify link…" [(ngModel)]="searchQuery"
+                           (keydown.enter)="submitSearch()">
+                  </div>
+                  <button mat-flat-button color="primary" [disabled]="(searching || playingUrl) || !searchQuery.trim()"
+                          (click)="submitSearch()">
+                    {{ isUrlQuery ? (playingUrl ? 'Playing…' : 'Play') : (searching ? 'Searching…' : 'Search') }}
+                  </button>
+                </div>
+                @if (playlistAddedMessage) {
+                  <div class="queue-stub text-muted">
+                    <i class="fa-solid fa-circle-check queue-icon"></i>
+                    {{ playlistAddedMessage }}
+                  </div>
+                }
+                @if (searchError) {
+                  <div class="queue-stub text-muted">
+                    <i class="fa-solid fa-triangle-exclamation queue-icon"></i>
+                    Search failed — try again
+                  </div>
+                }
+                @if (!searchError && searchAttempted && searchResults.length === 0) {
+                  <div class="queue-stub text-muted">
+                    <i class="fa-solid fa-magnifying-glass queue-icon"></i>
+                    No results found for "{{ searchQuery }}"
+                  </div>
+                }
+                @if (searchResults.length > 0) {
+                  <div class="queue-list search-results">
+                    @for (r of searchResults; track trackBySearchIdx($index, r)) {
+                      <div class="queue-row">
+                        @if (r.artworkUrl) {
+                          <img class="queue-art" [src]="r.artworkUrl" alt="">
+                        } @else {
+                          <div class="queue-art queue-art-placeholder"><i class="fa-solid fa-music"></i></div>
+                        }
+                        <div class="queue-info">
+                          <div class="queue-title">{{ r.title }}</div>
+                          @if (r.author) { <div class="queue-author text-muted">{{ r.author }}</div> }
+                        </div>
+                        <span class="queue-duration text-muted">{{ formatDuration(r.durationMs) }}</span>
+                        <button mat-icon-button class="queue-add" matTooltip="Add to queue"
+                                [disabled]="queueingIndex !== null"
+                                (click)="queueSearchResult($index)">
+                          <i class="fa-solid" [class.fa-plus]="queueingIndex !== $index"
+                             [class.fa-spinner]="queueingIndex === $index" [class.fa-spin]="queueingIndex === $index"></i>
+                        </button>
+                      </div>
                     }
                   </div>
                 }
-                <mat-divider />
-                <div class="emoji-custom-input">
-                  <input matInput placeholder="Or paste any emoji" [(ngModel)]="customEmojiInput"
-                         (keydown.enter)="submitCustomEmoji()">
-                  <button mat-icon-button (click)="submitCustomEmoji()">
-                    <i class="fa-solid fa-check"></i>
-                  </button>
+
+                <!-- Queue -->
+                @if (detail.queue.length > 0) {
+                  <div class="queue-list">
+                    <div class="queue-header text-muted">
+                      <i class="fa-solid fa-list queue-icon"></i>
+                      <span class="queue-header-label">Up next — {{ detail.queue.length }} track{{ detail.queue.length === 1 ? '' : 's' }}</span>
+                      <button mat-stroked-button class="btn-sm btn-red-ghost queue-clear-btn"
+                              [disabled]="clearingQueue" (click)="clearQueue()">
+                        <i class="fa-solid fa-trash"></i> {{ clearingQueue ? 'Clearing…' : 'Clear Queue' }}
+                      </button>
+                    </div>
+                    @for (t of detail.queue; track trackByQueueIdx($index, t)) {
+                      <div class="queue-row">
+                        <span class="queue-pos text-muted">{{ $index + 1 }}</span>
+                        @if (t.artworkUrl) {
+                          <img class="queue-art" [src]="t.artworkUrl" alt="">
+                        } @else {
+                          <div class="queue-art queue-art-placeholder"><i class="fa-solid fa-music"></i></div>
+                        }
+                        <div class="queue-info">
+                          <div class="queue-title">{{ t.title }}</div>
+                          @if (t.author) { <div class="queue-author text-muted">{{ t.author }}</div> }
+                        </div>
+                        <span class="queue-duration text-muted">{{ formatDuration(t.durationMs) }}</span>
+                        <button mat-icon-button class="queue-move" matTooltip="Move up"
+                                [disabled]="$index === 0 || movingIndex !== null"
+                                (click)="moveQueueTrack($index, 'up')">
+                          <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                        <button mat-icon-button class="queue-move" matTooltip="Move down"
+                                [disabled]="$index === detail.queue.length - 1 || movingIndex !== null"
+                                (click)="moveQueueTrack($index, 'down')">
+                          <i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                        <button mat-icon-button class="queue-remove" matTooltip="Remove from queue"
+                                (click)="removeQueueTrack($index)">
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <div class="queue-stub text-muted">
+                    <i class="fa-solid fa-list queue-icon"></i>
+                    Queue is empty
+                  </div>
+                }
+              } @else {
+                <div class="connect-row">
+                  <p class="text-muted no-data">Not connected to a voice channel</p>
+                  @if (voiceChannelsLoading) {
+                    <p class="text-muted">Loading voice channels…</p>
+                  } @else if (voiceChannels.length > 0) {
+                    <div class="search-row">
+                      <mat-form-field appearance="outline" class="voice-channel-select">
+                        <mat-select [(value)]="selectedVoiceChannelId" placeholder="Choose a voice channel">
+                          @for (c of voiceChannels; track trackByVoiceChannelId(0, c)) {
+                            <mat-option [value]="c.id">
+                              {{ c.name }} @if (c.userCount > 0) { ({{ c.userCount }}) }
+                            </mat-option>
+                          }
+                        </mat-select>
+                      </mat-form-field>
+                      <button mat-flat-button color="primary" [disabled]="!selectedVoiceChannelId || connecting"
+                              (click)="connectToVoice()">
+                        {{ connecting ? 'Connecting…' : 'Connect' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <p class="text-muted">No voice channels found — <a (click)="loadVoiceChannels()">refresh</a></p>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Commands ───────────────────────────────────────────────── -->
+          @case ('commands') {
+            <div class="tab-body">
+              <div class="tab-action-bar">
+                <span class="text-muted">Toggle commands for this server</span>
+              </div>
+              @if (detail.commands.length > 0) {
+                <div class="cmd-grid">
+                  @for (cmd of detail.commands; track trackByName(0, cmd)) {
+                    <mat-card appearance="outlined" class="cmd-card"
+                              [class.cmd-dimmed]="!cmd.globallyEnabled || !cmd.guildEnabled">
+                      <mat-card-content class="cmd-card-content">
+                        <div class="cmd-info">
+                          <div class="cmd-name"><span class="text-accent">/</span>{{ cmd.name }}</div>
+                          <div class="cmd-desc text-muted">{{ cmd.description }}</div>
+                  @if (cmd.isMusic) { <span class="cmd-chip music">music</span> }
+                  @if (cmd.isFun) { <span class="cmd-chip fun">fun</span> }
+                          @if (!cmd.globallyEnabled) { <span class="cmd-chip off">globally off</span> }
+                        </div>
+                        <mat-slide-toggle
+                          [checked]="cmd.guildEnabled"
+                          [disabled]="!cmd.globallyEnabled"
+                          [matTooltip]="!cmd.globallyEnabled ? 'Disabled globally by admin' : 'Toggle for this server'"
+                          (change)="toggleCommand(cmd, $event)">
+                        </mat-slide-toggle>
+                      </mat-card-content>
+                    </mat-card>
+                  }
+                </div>
+              } @else {
+                <p class="text-muted no-data">No commands registered yet</p>
+              }
+            </div>
+          }
+
+          <!-- AutoMod ────────────────────────────────────────────────── -->
+          @case ('automod') {
+            <div class="tab-body settings-page">
+              <div class="settings-page-header">
+                <div class="settings-page-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                <div>
+                  <h2>AutoMod</h2>
+                  <p>Filter unwanted content and exempt trusted channels or users.</p>
                 </div>
               </div>
-            </mat-menu>
-          </div>
 
-          <div class="starboard-setting-row">
-            <div class="starboard-setting-info">
-              <div class="starboard-setting-name">Ignore stars in these channels</div>
-              <div class="starboard-setting-desc text-muted">Reactions in these channels never count toward the starboard</div>
+              @if (automod; as config) {
+                <section class="settings-group">
+                  <div class="settings-group-header">
+                    <i class="fa-solid fa-toggle-on"></i>
+                    <div><h3>Protection</h3><p>Choose which checks run for new messages.</p></div>
+                  </div>
+
+                  <div class="settings-row">
+                    <div class="settings-copy">
+                      <div class="settings-name">Enable AutoMod</div>
+                      <div class="settings-description">Apply the configured filters to messages in this server.</div>
+                    </div>
+                    <mat-slide-toggle [checked]="config.enabled" [disabled]="savingAutomod"
+                                      (change)="updateAutomodSettings({ enabled: $event.checked })"></mat-slide-toggle>
+                  </div>
+
+                  <div class="settings-row">
+                    <div class="settings-copy">
+                      <div class="settings-name">Block links</div>
+                      <div class="settings-description">Flag messages containing HTTP or HTTPS links.</div>
+                    </div>
+                    <mat-slide-toggle [checked]="config.linkFilterEnabled" [disabled]="savingAutomod"
+                                      (change)="updateAutomodSettings({ linkFilterEnabled: $event.checked })"></mat-slide-toggle>
+                  </div>
+
+                  <div class="settings-row">
+                    <div class="settings-copy">
+                      <div class="settings-name">Mention spam threshold</div>
+                      <div class="settings-description">Mentions allowed in one message. Use 0 to disable.</div>
+                    </div>
+                    <input matInput type="number" min="0" max="50" class="settings-number-input"
+                           [value]="config.mentionSpamThreshold" [disabled]="savingAutomod"
+                           (change)="onAutomodNumberChange('mentionSpamThreshold', $event)">
+                  </div>
+
+                  <div class="settings-row">
+                    <div class="settings-copy">
+                      <div class="settings-name">Capital letters threshold</div>
+                      <div class="settings-description">Uppercase percentage that triggers the filter. Use 0 to disable.</div>
+                    </div>
+                    <div class="settings-number-suffix">
+                      <input matInput type="number" min="0" max="100" class="settings-number-input"
+                             [value]="config.capsSpamThreshold" [disabled]="savingAutomod"
+                             (change)="onAutomodNumberChange('capsSpamThreshold', $event)">
+                      <span>%</span>
+                    </div>
+                  </div>
+
+                  <div class="settings-row">
+                    <div class="settings-copy">
+                      <div class="settings-name">Action</div>
+                      <div class="settings-description">What happens when a message matches a filter.</div>
+                    </div>
+                    <mat-form-field appearance="outline" class="compact-select">
+                      <mat-select [value]="config.action" [disabled]="savingAutomod"
+                                  (selectionChange)="onAutomodActionChange($event.value)">
+                        <mat-option value="WARN">Warn</mat-option>
+                        <mat-option value="DELETE">Delete message</mat-option>
+                        <mat-option value="TIMEOUT">Delete + timeout</mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+
+                  @if (config.action === 'TIMEOUT') {
+                    <div class="settings-row">
+                      <div class="settings-copy">
+                        <div class="settings-name">Timeout duration</div>
+                        <div class="settings-description">How long the member is timed out, from 30 to 3600 seconds.</div>
+                      </div>
+                      <div class="settings-number-suffix">
+                        <input matInput type="number" min="30" max="3600" class="settings-number-input wide"
+                               [value]="config.timeoutSeconds" [disabled]="savingAutomod"
+                               (change)="onAutomodNumberChange('timeoutSeconds', $event)">
+                        <span>sec</span>
+                      </div>
+                    </div>
+                  }
+                </section>
+
+                <section class="settings-group">
+                  <div class="settings-group-header">
+                    <i class="fa-solid fa-filter"></i>
+                    <div><h3>Words and exemptions</h3><p>One word, phrase, user, or channel can be added per line.</p></div>
+                  </div>
+
+                  <div class="settings-row settings-row-stacked">
+                    <div class="settings-copy">
+                      <div class="settings-name">Banned words and phrases</div>
+                      <div class="settings-description">Messages containing any entry are handled by AutoMod. Maximum 100 entries.</div>
+                    </div>
+                    <textarea class="settings-textarea" rows="5" placeholder="word or phrase"
+                              [(ngModel)]="automodBannedWordsInput" (ngModelChange)="automodSaved = false"></textarea>
+                    <div class="settings-actions">
+                      <button mat-stroked-button [disabled]="savingAutomod" (click)="saveAutomodBannedWords()">Save banned words</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stacked">
+                    <div class="settings-copy">
+                      <div class="settings-name">Ignored channels</div>
+                      <div class="settings-description">AutoMod does not inspect messages in these channels.</div>
+                    </div>
+                    <div class="selection-badges">
+                      @for (channelId of automodIgnoredChannelIds; track channelId) {
+                        <span class="selection-badge">
+                          # {{ channelName(channelId) }}
+                          <button type="button" (click)="removeAutomodIgnoredChannel(channelId)"
+                                  [attr.aria-label]="'Remove ' + channelName(channelId)">
+                            <i class="fa-solid fa-xmark"></i>
+                          </button>
+                        </span>
+                      } @empty {
+                        <span class="selection-empty">No ignored channels</span>
+                      }
+                    </div>
+                    <div class="settings-inline list-editor">
+                      <mat-form-field appearance="outline" class="settings-multi-select">
+                        <mat-select [(ngModel)]="automodChannelToAdd"
+                                    (selectionChange)="addAutomodIgnoredChannel($event.value)"
+                                    placeholder="Add a channel">
+                          @for (channel of automodChannels; track trackByChannelId(0, channel)) {
+                            @if (!automodIgnoredChannelIds.includes(channel.id)) {
+                              <mat-option [value]="channel.id"># {{ channel.name }}</mat-option>
+                            }
+                          }
+                        </mat-select>
+                      </mat-form-field>
+                      <button mat-stroked-button [disabled]="savingAutomod" (click)="saveAutomodIgnoredChannels()">Save channels</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stacked">
+                    <div class="settings-copy">
+                      <div class="settings-name">Ignored users</div>
+                      <div class="settings-description">Paste Discord user mentions or IDs, separated by commas or new lines.</div>
+                    </div>
+                    <textarea class="settings-textarea" rows="4" placeholder="123456789012345678"
+                              [(ngModel)]="automodIgnoredUsersInput" (ngModelChange)="automodSaved = false"></textarea>
+                    <div class="settings-actions">
+                      <button mat-stroked-button [disabled]="savingAutomod" (click)="saveAutomodIgnoredUsers()">Save users</button>
+                    </div>
+                  </div>
+                </section>
+
+                <div class="settings-status-row">
+                  @if (savingAutomod) { <span><i class="fa-solid fa-spinner fa-spin"></i> Saving…</span> }
+                  @if (!savingAutomod && automodSaved) { <span class="settings-success"><i class="fa-solid fa-check"></i> Saved</span> }
+                  @if (automodError) { <span class="settings-error">{{ automodError }}</span> }
+                </div>
+              } @else {
+                <div class="settings-loading"><i class="fa-solid fa-spinner fa-spin"></i> Loading AutoMod…</div>
+              }
             </div>
-            <mat-form-field appearance="outline" class="starboard-ignore-select">
-              <mat-select multiple [value]="starboard.ignoredChannelIds"
-                          (selectionChange)="onIgnoredChannelsChange($event.value)">
-                @for (c of starboardChannels; track trackByChannelId(0, c)) {
-                  <mat-option [value]="c.id">#{{ c.name }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-          </div>
-        }
-      } @else {
-        <p class="text-muted no-data">Loading starboard settings…</p>
-      }
-    </mat-card-content>
-  </mat-card>
+          }
 
-  <!-- ── Activity logs (bot admins only) ───────────────────────────── -->
-  @if (auth.isAdmin) {
-  <mat-card appearance="outlined" class="section-card">
-    <mat-card-header>
-      <mat-card-title>Recent Activity</mat-card-title>
-    </mat-card-header>
-    <mat-card-content class="logs-content">
-      @if (detail.logs.length > 0) {
-        <table mat-table [dataSource]="detail.logs" class="logs-table">
-          <ng-container matColumnDef="command">
-            <th mat-header-cell *matHeaderCellDef>Command</th>
-            <td mat-cell *matCellDef="let row">
-              <span class="text-accent">/</span>{{ row.commandName }}
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="user">
-            <th mat-header-cell *matHeaderCellDef>User</th>
-            <td mat-cell *matCellDef="let row">
-              {{ row.userName }}<span class="user-id text-muted"> {{ row.userId }}</span>
-            </td>
-          </ng-container>
-          <ng-container matColumnDef="time">
-            <th mat-header-cell *matHeaderCellDef>Time</th>
-            <td mat-cell *matCellDef="let row" class="text-muted">{{ timeAgo(row.timestamp) }}</td>
-          </ng-container>
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef>Status</th>
-            <td mat-cell *matCellDef="let row">
-              <i class="fa-solid status-icon"
-                 [class.fa-circle-check]="row.success" [class.text-green]="row.success"
-                 [class.fa-circle-xmark]="!row.success" [class.text-red]="!row.success"></i>
-            </td>
-          </ng-container>
-          <tr mat-header-row *matHeaderRowDef="logColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: logColumns;"></tr>
-        </table>
-      } @else {
-        <p class="text-muted no-data">No command usage recorded yet</p>
-      }
-    </mat-card-content>
+          <!-- Starboard ──────────────────────────────────────────────── -->
+          @case ('starboard') {
+            <div class="tab-body">
+              @if (starboard?.channelName) {
+                <div class="tab-action-bar">
+                  <span class="text-muted">#{{ starboard!.channelName }}</span>
+                </div>
+              }
+              @if (starboard) {
+                @if (!starboard.channelId) {
+                  <div class="starboard-create-row">
+                    <div class="channel-name-field">
+                      <span class="channel-hash">#</span>
+                      <input matInput placeholder="starboard" [(ngModel)]="starboardNewChannelName"
+                             (keydown.enter)="createStarboard()">
+                    </div>
+                    <button mat-flat-button color="primary" [disabled]="starboardCreating || !starboardNewChannelName.trim()"
+                            (click)="createStarboard()">
+                      Create
+                    </button>
+                  </div>
+                } @else {
+                  <div class="starboard-setting-row starboard-setting-row-stacked">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Star limit</div>
+                      <div class="starboard-setting-desc text-muted">Stars required before a message is posted (1–25)</div>
+                    </div>
+                    <input matInput type="number" min="1" max="25" class="starboard-number-input"
+                           [value]="starboard.starLimit" (change)="onStarLimitChange($event)">
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Allow NSFW Content</div>
+                      <div class="starboard-setting-desc text-muted">Embed images from messages starred in NSFW channels</div>
+                    </div>
+                    <mat-slide-toggle [checked]="starboard.allowNsfw" (change)="toggleAllowNsfw($event)" />
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Show Jump Link</div>
+                      <div class="starboard-setting-desc text-muted">Adds a field with a jump link to the original message</div>
+                    </div>
+                    <mat-slide-toggle [checked]="starboard.showJumpLink" (change)="toggleShowJumpLink($event)" />
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Allow Self Starring</div>
+                      <div class="starboard-setting-desc text-muted">Counts stars added to members' own messages</div>
+                    </div>
+                    <mat-slide-toggle [checked]="starboard.allowSelfStar" (change)="toggleAllowSelfStar($event)" />
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Lock Starboard</div>
+                      <div class="starboard-setting-desc text-muted">Temporarily disable the starboard</div>
+                    </div>
+                    <mat-slide-toggle [checked]="starboard.locked" (change)="toggleLocked($event)" />
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Automatically Star New Entries</div>
+                      <div class="starboard-setting-desc text-muted">The bot will add a star to any fresh entries</div>
+                    </div>
+                    <mat-slide-toggle [checked]="starboard.autoStar" (change)="toggleAutoStar($event)" />
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Starboard emoji</div>
+                      <div class="starboard-setting-desc text-muted">Used instead of ⭐ for starboard reactions</div>
+                    </div>
+                    <button mat-stroked-button class="btn-sm" [matMenuTriggerFor]="emojiMenu">
+                      @if (starboard.emojiCustomId) {
+                        <img class="emoji-preview" [src]="customEmojiUrl(starboard)" [alt]="starboard.emojiCustomName">
+                      } @else {
+                        <span class="emoji-preview-text">{{ starboard.emojiUnicode }}</span>
+                      }
+                      Change
+                    </button>
+                    <mat-menu #emojiMenu="matMenu">
+                      <div class="emoji-menu" (click)="$event.stopPropagation()">
+                        <div class="emoji-preset-grid">
+                          @for (e of starboardPresetEmojis; track e) {
+                            <button type="button" class="emoji-preset-btn" (click)="selectPresetEmoji(e)">{{ e }}</button>
+                          }
+                        </div>
+                        @if (starboardEmojis.length > 0) {
+                          <mat-divider />
+                          <div class="emoji-preset-grid">
+                            @for (e of starboardEmojis; track trackByEmojiId(0, e)) {
+                              <button type="button" class="emoji-preset-btn" [matTooltip]="e.name" (click)="selectCustomEmoji(e)">
+                                <img [src]="e.url" [alt]="e.name">
+                              </button>
+                            }
+                          </div>
+                        }
+                        <mat-divider />
+                        <div class="emoji-custom-input">
+                          <input matInput placeholder="Or paste any emoji" [(ngModel)]="customEmojiInput"
+                                 (keydown.enter)="submitCustomEmoji()">
+                          <button mat-icon-button (click)="submitCustomEmoji()">
+                            <i class="fa-solid fa-check"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </mat-menu>
+                  </div>
+
+                  <div class="starboard-setting-row">
+                    <div class="starboard-setting-info">
+                      <div class="starboard-setting-name">Ignore stars in these channels</div>
+                      <div class="starboard-setting-desc text-muted">Reactions in these channels never count toward the starboard</div>
+                    </div>
+                    <div class="selection-badges">
+                      @for (channelId of starboard.ignoredChannelIds; track channelId) {
+                        <span class="selection-badge">
+                          # {{ channelName(channelId, starboardChannels) }}
+                          <button type="button" (click)="removeStarboardIgnoredChannel(channelId)"
+                                  [attr.aria-label]="'Remove ' + channelName(channelId, starboardChannels)">
+                            <i class="fa-solid fa-xmark"></i>
+                          </button>
+                        </span>
+                      } @empty {
+                        <span class="selection-empty">No ignored channels</span>
+                      }
+                    </div>
+                    <mat-form-field appearance="outline" class="starboard-ignore-select">
+                      <mat-select [(ngModel)]="starboardChannelToAdd"
+                                  (selectionChange)="addStarboardIgnoredChannel($event.value)"
+                                  placeholder="Add a channel">
+                        @for (c of starboardChannels; track trackByChannelId(0, c)) {
+                          @if (!starboard.ignoredChannelIds.includes(c.id)) {
+                            <mat-option [value]="c.id">#{{ c.name }}</mat-option>
+                          }
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                }
+              } @else {
+                <p class="text-muted no-data">Loading starboard settings…</p>
+              }
+            </div>
+          }
+
+          <!-- Activity logs ─────────────────────────────────────────── -->
+          @case ('activity') {
+            <div class="tab-body logs-body">
+              @if (detail.logs.length > 0) {
+                <table mat-table [dataSource]="detail.logs" class="logs-table">
+                  <ng-container matColumnDef="command">
+                    <th mat-header-cell *matHeaderCellDef>Action</th>
+                    <td mat-cell *matCellDef="let row">
+                      <div class="log-action-name">
+                        @if (row.source === 'DISCORD') { <span class="text-accent">/</span> }
+                        {{ row.commandName }}
+                      </div>
+                      @if (row.detail) { <div class="log-action-detail text-muted">{{ row.detail }}</div> }
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="source">
+                    <th mat-header-cell *matHeaderCellDef>Source</th>
+                    <td mat-cell *matCellDef="let row">
+                      <span class="source-badge" [class.source-discord]="row.source === 'DISCORD'"
+                            [class.source-web]="row.source === 'WEB'">
+                        <i class="fa-brands fa-discord" [class.source-icon-hidden]="row.source !== 'DISCORD'"></i>
+                        <i class="fa-solid fa-globe" [class.source-icon-hidden]="row.source !== 'WEB'"></i>
+                        {{ row.source === 'DISCORD' ? 'Discord' : 'Web Panel' }}
+                      </span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="user">
+                    <th mat-header-cell *matHeaderCellDef>User</th>
+                    <td mat-cell *matCellDef="let row">
+                      {{ row.userName }}<span class="user-id text-muted"> {{ row.userId }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="time">
+                    <th mat-header-cell *matHeaderCellDef>Time</th>
+                    <td mat-cell *matCellDef="let row" class="text-muted">{{ timeAgo(row.timestamp) }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="status">
+                    <th mat-header-cell *matHeaderCellDef>Status</th>
+                    <td mat-cell *matCellDef="let row">
+                      <i class="fa-solid status-icon"
+                         [class.fa-circle-check]="row.success" [class.text-green]="row.success"
+                         [class.fa-circle-xmark]="!row.success" [class.text-red]="!row.success"></i>
+                    </td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="logColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: logColumns;"></tr>
+                </table>
+              } @else {
+                <p class="text-muted no-data">No command usage recorded yet</p>
+              }
+            </div>
+          }
+        }
+      </div>
+
+    </div>
   </mat-card>
-  }
 
 } @else {
   <div class="empty-state">Loading server details…</div>

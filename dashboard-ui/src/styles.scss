@@ -60,6 +60,45 @@ body {
   color: var(--dc-text) !important;
 }
 
+// Outlined form fields (mat-select, text inputs) default to Material's stock
+// violet-palette outline color, which doesn't match --dc-accent — leaving a
+// bright, out-of-place border that looks broken against the rest of the
+// (custom-colored) dark theme. Re-point the outline/label tokens at our
+// palette so every mat-form-field reads consistently with the app around it.
+.mat-mdc-form-field {
+  --mdc-outlined-text-field-outline-color: var(--dc-border);
+  --mdc-outlined-text-field-hover-outline-color: var(--dc-muted);
+  --mdc-outlined-text-field-focus-outline-color: var(--dc-accent);
+  --mdc-outlined-text-field-container-color: var(--dc-surface2);
+  --mdc-outlined-text-field-label-text-color: var(--dc-muted);
+  --mdc-outlined-text-field-focus-label-text-color: var(--dc-accent);
+  --mdc-outlined-text-field-input-text-color: var(--dc-text);
+  --mat-select-enabled-trigger-text-color: var(--dc-text);
+  --mat-select-panel-background-color: var(--dc-surface);
+}
+
+// The options overlay is appended to <body>, outside this app's component
+// tree, so it never picks up card/surface theming — style it globally.
+.mat-mdc-select-panel {
+  background: var(--dc-surface) !important;
+  border: 1px solid var(--dc-border);
+}
+
+.mat-mdc-option {
+  color: var(--dc-text) !important;
+
+  &.mat-mdc-option-active,
+  &:hover:not(.mdc-list-item--disabled) {
+    background: var(--dc-surface2) !important;
+  }
+
+  &.mdc-list-item--selected:not(.mat-mdc-option-multiple) {
+    background: rgba(88, 101, 242, 0.15) !important;
+  }
+
+  .mdc-list-item__primary-text { color: inherit; }
+}
+
 // ── Shared utilities ─────────────────────────────────────────────────────
 .text-green  { color: var(--dc-green)  !important; }
 .text-red    { color: var(--dc-red)    !important; }

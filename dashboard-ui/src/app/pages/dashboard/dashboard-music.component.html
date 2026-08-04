@@ -1,0 +1,71 @@
+<div class="music-page">
+  <header class="music-page-header">
+    <div>
+      <p class="eyebrow">Music</p>
+      <h1>Music controls</h1>
+      <p>Control active players or open a server to connect, search, and manage its full queue.</p>
+    </div>
+    <div class="live-pill"><i class="fa-solid fa-wave-square"></i> Live controls</div>
+  </header>
+
+  @if (stats.stats$ | async; as botStats) {
+    @if (guilds$ | async; as guilds) {
+      <div class="music-server-grid">
+        @for (guild of guilds; track guild.id) {
+          @let session = sessionFor(guild.id, botStats.musicSessions);
+          <article class="music-server-card" [class.is-playing]="session">
+            <div class="server-row">
+              <div class="server-avatar">
+                @if (guild.icon) { <img [src]="guild.icon" [alt]="guild.name"> }
+                @else { {{ guild.name.charAt(0).toUpperCase() }} }
+              </div>
+              <div class="server-copy">
+                <h2>{{ guild.name }}</h2>
+                <span>{{ session ? 'Active player' : 'Ready to connect' }}</span>
+              </div>
+              <a mat-stroked-button [routerLink]="['/dashboard/guild', guild.id, 'music']">Open controls</a>
+            </div>
+
+            @if (session) {
+              <div class="track-row">
+                @if (session.currentTrackArtwork) {
+                  <img class="track-art" [src]="session.currentTrackArtwork" alt="">
+                } @else {
+                  <div class="track-art track-art-empty"><i class="fa-solid fa-music"></i></div>
+                }
+                <div class="track-copy">
+                  <strong>{{ session.currentTrack ?? 'Connected — nothing playing' }}</strong>
+                  <span>{{ session.queueSize }} queued · {{ session.volume }}% volume</span>
+                  <div class="track-progress"><span [style.width.%]="progress(session)"></span></div>
+                </div>
+              </div>
+
+              <div class="control-row">
+                <button type="button" class="icon-control" (click)="pause(session)"
+                        [disabled]="busyGuilds.has(guild.id)" [matTooltip]="session.isPaused ? 'Resume' : 'Pause'">
+                  <i class="fa-solid" [class.fa-play]="session.isPaused" [class.fa-pause]="!session.isPaused"></i>
+                </button>
+                <button type="button" class="icon-control" (click)="skip(session)"
+                        [disabled]="busyGuilds.has(guild.id)" matTooltip="Skip">
+                  <i class="fa-solid fa-forward-step"></i>
+                </button>
+                <button type="button" class="icon-control danger" (click)="stop(session)"
+                        [disabled]="busyGuilds.has(guild.id)" matTooltip="Stop and disconnect">
+                  <i class="fa-solid fa-stop"></i>
+                </button>
+                <i class="fa-solid fa-volume-low volume-icon"></i>
+                <input class="volume-slider" type="range" min="1" max="200" [value]="session.volume"
+                       [disabled]="busyGuilds.has(guild.id)" (change)="setVolume(session, $event)"
+                       aria-label="Music volume">
+              </div>
+            } @else {
+              <div class="inactive-state"><i class="fa-solid fa-headphones"></i> No active voice session</div>
+            }
+          </article>
+        }
+      </div>
+    }
+  } @else {
+    <div class="loading-state"><i class="fa-solid fa-spinner fa-spin"></i> Loading music sessions…</div>
+  }
+</div>

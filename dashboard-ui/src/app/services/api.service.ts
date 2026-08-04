@@ -9,7 +9,9 @@ import {
   LogCategoryInfo, LogCategoryToggleResponse,
   BroadcastResponse, GuildChannelInfo, GuildBroadcastResponse,
   StarboardConfig, StarboardSettingsUpdateRequest, GuildEmojiInfo,
-  GuildVoiceChannelInfo,
+  GuildVoiceChannelInfo, MusicSettings, MusicSettingsUpdateRequest,
+  MusicVolumeResponse,
+  NicknameResponse, AutomodConfig, AutomodSettingsUpdateRequest,
 } from '../models/models';
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +76,10 @@ export class ApiService {
     return this.http.delete(`/api/guilds/${id}/music/queue/${index}`);
   }
 
+  clearQueue(id: string): Observable<unknown> {
+    return this.http.post(`/api/guilds/${id}/music/queue/clear`, null);
+  }
+
   searchGuildMusic(id: string, query: string): Observable<MusicSearchResponse> {
     return this.http.get<MusicSearchResponse>(`/api/guilds/${id}/music/search`, { params: { q: query } });
   }
@@ -92,6 +98,18 @@ export class ApiService {
 
   connectGuildMusic(id: string, channelId: string): Observable<unknown> {
     return this.http.post(`/api/guilds/${id}/music/connect`, { channelId });
+  }
+
+  getMusicSettings(id: string): Observable<MusicSettings> {
+    return this.http.get<MusicSettings>(`/api/guilds/${id}/music/settings`);
+  }
+
+  updateMusicSettings(id: string, patch: MusicSettingsUpdateRequest): Observable<MusicSettings> {
+    return this.http.put<MusicSettings>(`/api/guilds/${id}/music/settings`, patch);
+  }
+
+  updateMusicVolume(id: string, volume: number): Observable<MusicVolumeResponse> {
+    return this.http.put<MusicVolumeResponse>(`/api/guilds/${id}/music/volume`, { volume });
   }
 
   getGlobalWebhook(): Observable<WebhookResponse> {
@@ -152,5 +170,33 @@ export class ApiService {
 
   getGuildEmojis(guildId: string): Observable<GuildEmojiInfo[]> {
     return this.http.get<GuildEmojiInfo[]>(`/api/guilds/${guildId}/emojis`);
+  }
+
+  getGuildNickname(guildId: string): Observable<NicknameResponse> {
+    return this.http.get<NicknameResponse>(`/api/guilds/${guildId}/nickname`);
+  }
+
+  updateGuildNickname(guildId: string, nickname: string | null): Observable<NicknameResponse> {
+    return this.http.put<NicknameResponse>(`/api/guilds/${guildId}/nickname`, { nickname });
+  }
+
+  getAutomod(guildId: string): Observable<AutomodConfig> {
+    return this.http.get<AutomodConfig>(`/api/guilds/${guildId}/automod`);
+  }
+
+  updateAutomodSettings(guildId: string, patch: AutomodSettingsUpdateRequest): Observable<AutomodConfig> {
+    return this.http.put<AutomodConfig>(`/api/guilds/${guildId}/automod/settings`, patch);
+  }
+
+  updateAutomodBannedWords(guildId: string, words: string[]): Observable<AutomodConfig> {
+    return this.http.put<AutomodConfig>(`/api/guilds/${guildId}/automod/banned-words`, { words });
+  }
+
+  updateAutomodIgnoredChannels(guildId: string, channelIds: string[]): Observable<AutomodConfig> {
+    return this.http.put<AutomodConfig>(`/api/guilds/${guildId}/automod/ignored-channels`, { channelIds });
+  }
+
+  updateAutomodIgnoredUsers(guildId: string, userIds: string[]): Observable<AutomodConfig> {
+    return this.http.put<AutomodConfig>(`/api/guilds/${guildId}/automod/ignored-users`, { userIds });
   }
 }

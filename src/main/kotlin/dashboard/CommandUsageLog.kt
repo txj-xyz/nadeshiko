@@ -3,6 +3,9 @@ package dashboard
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Instant
 
+/** Where an activity-log entry originated — shown as a badge in the dashboard. */
+enum class LogSource { DISCORD, WEB }
+
 data class UsageEntry(
     val commandName: String,
     val userId: String,
@@ -10,6 +13,10 @@ data class UsageEntry(
     val guildId: String,
     val timestamp: Instant,
     val success: Boolean,
+    val source: LogSource = LogSource.DISCORD,
+    // Extra human-readable context a bare command name doesn't carry — e.g. which
+    // track was queued, which channel was joined, what a toggle was flipped to.
+    val detail: String? = null,
 )
 
 class CommandUsageLog(private val maxPerGuild: Int = 200) {

@@ -78,3 +78,49 @@ object StarboardEntriesTable : Table("starboard_entries") {
     val starboardMessageId = varchar("starboard_message_id", 32)
     override val primaryKey = PrimaryKey(originalMessageId)
 }
+
+/** Per-guild music behavior — mirrors MusicSettingsRegistry.settings. Rows only exist once customized. */
+object MusicSettingsTable : Table("music_settings") {
+    val guildId = varchar("guild_id", 32)
+    val autoDisconnectMinutes = integer("auto_disconnect_minutes").default(5)
+    // 24/7 mode — the bot never auto-disconnects for an empty voice channel.
+    val alwaysOn = bool("always_on").default(false)
+    val defaultVolume = integer("default_volume").default(100)
+    val maxQueueSize = integer("max_queue_size").default(100)
+    val allowPlaylists = bool("allow_playlists").default(true)
+    override val primaryKey = PrimaryKey(guildId)
+}
+
+/** Per-guild automod behavior — mirrors AutomodRegistry.configs. Rows only exist once customized. */
+object AutomodSettingsTable : Table("automod_settings") {
+    val guildId = varchar("guild_id", 32)
+    val enabled = bool("enabled").default(false)
+    val linkFilterEnabled = bool("link_filter_enabled").default(false)
+    // 0 disables the check.
+    val mentionSpamThreshold = integer("mention_spam_threshold").default(5)
+    val capsSpamThreshold = integer("caps_spam_threshold").default(0)
+    val action = varchar("action", 20).default("DELETE")
+    val timeoutSeconds = integer("timeout_seconds").default(60)
+    override val primaryKey = PrimaryKey(guildId)
+}
+
+/** Per-guild banned word/phrase list — mirrors AutomodRegistry.bannedWords. */
+object AutomodBannedWordsTable : Table("automod_banned_words") {
+    val guildId = varchar("guild_id", 32)
+    val word = varchar("word", 200)
+    override val primaryKey = PrimaryKey(guildId, word)
+}
+
+/** Channels exempt from automod — mirrors AutomodRegistry.ignoredChannels. */
+object AutomodIgnoredChannelsTable : Table("automod_ignored_channels") {
+    val guildId = varchar("guild_id", 32)
+    val channelId = varchar("channel_id", 32)
+    override val primaryKey = PrimaryKey(guildId, channelId)
+}
+
+/** Users exempt from automod — mirrors AutomodRegistry.ignoredUsers. */
+object AutomodIgnoredUsersTable : Table("automod_ignored_users") {
+    val guildId = varchar("guild_id", 32)
+    val userId = varchar("user_id", 32)
+    override val primaryKey = PrimaryKey(guildId, userId)
+}

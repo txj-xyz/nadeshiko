@@ -4,7 +4,7 @@ import NadeshikoBot
 import dev.kord.core.entity.interaction.ChatInputCommandInteraction
 import dev.kord.rest.builder.interaction.ChatInputCreateBuilder
 
-enum class CommandModule { GENERAL, MUSIC }
+enum class CommandModule { GENERAL, FUN, MUSIC }
 
 interface ISlashCommand {
     val name: String

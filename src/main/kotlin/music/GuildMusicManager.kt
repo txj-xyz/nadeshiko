@@ -5,12 +5,14 @@ import dev.kord.common.entity.Snowflake
 import dev.schlaubi.lavakord.LavaKord
 import dev.schlaubi.lavakord.audio.Link
 import dev.schlaubi.lavakord.audio.player.Player
+import dev.schlaubi.lavakord.audio.player.applyFilters
 import dev.schlaubi.lavakord.kord.getLink
 import java.util.concurrent.ConcurrentLinkedDeque
 
 class GuildMusicManager(
     val guildId: Snowflake,
-    private val lavalink: LavaKord
+    private val lavalink: LavaKord,
+    initialVolume: Int = 100,
 ) {
     private val _queue = ConcurrentLinkedDeque<Track>()
 
@@ -22,6 +24,9 @@ class GuildMusicManager(
     val isPaused: Boolean get() = player.paused
     val queueSize: Int get() = _queue.size
     val isIdle: Boolean get() = currentTrack == null && _queue.isEmpty()
+    @Volatile
+    var volume: Int = initialVolume.coerceIn(1, 200)
+        private set
 
     fun enqueue(track: Track) {
         _queue.offer(track)
@@ -66,8 +71,18 @@ class GuildMusicManager(
 
     suspend fun playNext(): Boolean {
         val next = _queue.poll() ?: return false
-        player.playTrack(next)
+        play(next)
         return true
+    }
+
+    suspend fun play(track: Track) {
+        player.playTrack(track) { volume = this@GuildMusicManager.volume }
+    }
+
+    suspend fun setVolume(newVolume: Int): Int {
+        volume = newVolume.coerceIn(1, 200)
+        player.applyFilters { volume = this@GuildMusicManager.volume / 100f }
+        return volume
     }
 
     /**
@@ -77,7 +92,7 @@ class GuildMusicManager(
     suspend fun skip(): Boolean {
         val next = _queue.poll()
         return if (next != null) {
-            player.playTrack(next)
+            play(next)
             true
         } else {
             player.stopTrack()
