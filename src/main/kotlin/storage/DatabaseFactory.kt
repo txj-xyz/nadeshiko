@@ -27,7 +27,7 @@ object DatabaseFactory {
         )
 
         transaction(database) {
-            SchemaUtils.create(
+            SchemaUtils.createMissingTablesAndColumns(
                 BotSettingsTable,
                 DisabledCommandsTable,
                 DisabledGuildsTable,
@@ -37,6 +37,11 @@ object DatabaseFactory {
                 StarboardSettingsTable,
                 StarboardIgnoredChannelsTable,
                 StarboardEntriesTable,
+                MusicSettingsTable,
+                AutomodSettingsTable,
+                AutomodBannedWordsTable,
+                AutomodIgnoredChannelsTable,
+                AutomodIgnoredUsersTable,
             )
 
             // First-run seed: exactly one settings row, matching today's

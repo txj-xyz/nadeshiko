@@ -50,29 +50,252 @@
 .btn-red    { color: var(--dc-red) !important;    border-color: var(--dc-red) !important; }
 .btn-accent { color: var(--dc-accent) !important; border-color: var(--dc-accent) !important; }
 
-// Sectioned panel — Music / Commands / Starboard / Activity as tabs instead
-// of one long stack of cards.
-.guild-tabs-card {
+// Sectioned panel — Music / Commands / Starboard / Activity as a category
+// sidebar + content pane instead of one long stack of cards.
+.guild-panel-card {
   padding: 0;
+}
 
-  ::ng-deep .mat-mdc-tab-header {
-    padding: 0 8px;
-    border-bottom: 1px solid var(--dc-border);
+.guild-panel {
+  display: flex;
+  align-items: stretch;
+  min-height: 420px;
+}
+
+.guild-nav {
+  width: 190px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  background: var(--dc-sidebar);
+  border-right: 1px solid var(--dc-border);
+  border-radius: 4px 0 0 4px;
+}
+
+.guild-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dc-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+
+  i {
+    width: 14px;
+    text-align: center;
+    font-size: 12px;
   }
 
-  ::ng-deep .mat-mdc-tab-body-wrapper {
-    padding: 0;
+  &:hover {
+    background: var(--dc-surface2);
+    color: #fff;
+  }
+
+  &.active {
+    background: rgba(88, 101, 242, 0.15);
+    color: #fff;
+    box-shadow: inset 3px 0 0 var(--dc-accent);
   }
 }
 
-.tab-icon {
-  font-size: 12px;
-  margin-right: 6px;
+.guild-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .tab-body {
   padding: 16px;
 }
+
+// Carl-bot-inspired settings layout: clear section headers and consistent
+// rows rather than a loose collection of unrelated controls.
+.settings-page {
+  max-width: 920px;
+}
+
+.settings-page-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 16px;
+
+  h2 { margin: 0; color: #fff; font-size: 20px; }
+  p { margin: 3px 0 0; color: var(--dc-muted); font-size: 12px; }
+}
+
+.settings-page-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--dc-accent);
+  background: rgba(88, 101, 242, 0.15);
+  font-size: 16px;
+}
+
+.settings-group {
+  margin-bottom: 16px;
+  border: 1px solid var(--dc-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.settings-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--dc-border);
+  background: var(--dc-surface2);
+
+  > i { width: 16px; text-align: center; color: var(--dc-accent); }
+  h3 { margin: 0; color: #fff; font-size: 14px; }
+  p { margin: 2px 0 0; color: var(--dc-muted); font-size: 11px; }
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--dc-border);
+
+  &:last-child { border-bottom: none; }
+}
+
+.settings-row-stacked {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.settings-copy { flex: 1; min-width: 0; }
+.settings-name { color: #fff; font-size: 14px; font-weight: 700; }
+.settings-description { margin-top: 2px; color: var(--dc-muted); font-size: 11px; }
+
+.settings-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nickname-editor { width: 100%; }
+
+.settings-text-input,
+.settings-textarea,
+.settings-number-input {
+  color: var(--dc-text);
+  background: var(--dc-surface2);
+  border: 1px solid var(--dc-border);
+  border-radius: 6px;
+  outline: none;
+
+  &:focus { border-color: var(--dc-accent); }
+  &:disabled { opacity: 0.5; }
+}
+
+.settings-text-input {
+  flex: 1;
+  min-width: 120px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.settings-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-number-input {
+  width: 58px;
+  padding: 6px;
+  text-align: center;
+  font-size: 13px;
+
+  &.wide { width: 76px; }
+}
+
+.settings-number-suffix { display: flex; align-items: center; gap: 6px; color: var(--dc-muted); font-size: 12px; }
+.character-count { color: var(--dc-muted); font-size: 10px; white-space: nowrap; }
+.settings-actions { display: flex; justify-content: flex-end; }
+.settings-status-row { min-height: 20px; font-size: 12px; }
+.settings-success { color: var(--dc-green); font-size: 11px; }
+.settings-error { color: var(--dc-red); font-size: 11px; }
+.settings-loading { padding: 20px; color: var(--dc-muted); font-size: 12px; }
+
+.compact-select,
+.settings-multi-select {
+  margin-bottom: -20px;
+
+  ::ng-deep .mat-mdc-text-field-wrapper { min-height: 40px; }
+}
+
+.compact-select { width: 190px; }
+.settings-multi-select { flex: 1; min-width: 240px; }
+.list-editor { align-items: flex-start; }
+
+.selection-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  align-items: center;
+}
+
+.selection-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 7px 5px 10px;
+  border: 1px solid rgba(88, 101, 242, 0.4);
+  border-radius: 999px;
+  background: rgba(88, 101, 242, 0.14);
+  color: #dfe2ff;
+  font-size: 12px;
+  line-height: 1;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--dc-muted);
+    cursor: pointer;
+
+    &:hover { color: #fff; background: rgba(242, 63, 66, 0.7); }
+  }
+}
+
+.selection-empty { color: var(--dc-muted); font-size: 12px; font-style: italic; }
 
 .tab-action-bar {
   display: flex;
@@ -140,6 +363,14 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 8px;
+
+  .queue-header-label { flex: 1; }
+
+  .queue-clear-btn {
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: 600;
+  }
 }
 
 .queue-row {
@@ -315,11 +546,108 @@
   }
 }
 
+// Material always reserves a hint/error strip below an outlined field's visible
+// box, even with none to show — that invisible strip pads the field's true
+// height well past its visible 40px, so flex-centering it next to a plain
+// button (sized to its own content) throws the two visibly out of alignment.
+// Collapsing the strip and re-centering the infix inside the fixed height
+// fixes both the field-vs-button offset and the value/arrow's own centering.
 .voice-channel-select {
   flex: 1;
 
-  ::ng-deep .mat-mdc-text-field-wrapper { height: 40px; }
+  ::ng-deep {
+    .mat-mdc-text-field-wrapper { height: 40px; }
+    .mat-mdc-form-field-flex { height: 40px; align-items: center; }
+    .mat-mdc-form-field-infix {
+      display: flex;
+      align-items: center;
+      min-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+    .mat-mdc-form-field-subscript-wrapper { display: none; }
+  }
 }
+
+// Music behavior settings — auto-disconnect timeout, 24/7 mode
+.music-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  background: var(--dc-surface2);
+  border: 1px solid var(--dc-border);
+  border-radius: 6px;
+}
+
+.music-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.music-setting-label {
+  font-size: 12px;
+  color: var(--dc-muted);
+  white-space: nowrap;
+}
+
+.music-setting-saving {
+  font-size: 13px;
+  color: var(--dc-muted);
+}
+
+.auto-disconnect-input {
+  width: 48px;
+  background: var(--dc-surface);
+  border: 1px solid var(--dc-border);
+  border-radius: 4px;
+  color: var(--dc-text);
+  font-size: 13px;
+  text-align: center;
+  padding: 4px 2px;
+  outline: none;
+
+  &:disabled { opacity: 0.4; }
+}
+
+.volume-control {
+  display: grid;
+  grid-template-columns: 32px minmax(140px, 320px) 48px 32px;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 470px);
+  margin: 13px 0 16px;
+  padding: 9px 11px;
+  border: 1px solid var(--dc-border);
+  border-radius: 7px;
+  background: var(--dc-surface2);
+
+  &.saving { opacity: 0.72; }
+
+  input[type='range'] {
+    width: 100%;
+    accent-color: var(--dc-accent);
+    cursor: pointer;
+  }
+}
+
+.volume-step {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dc-muted);
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--dc-surface); color: #fff; }
+  &:disabled { opacity: 0.35; cursor: default; }
+}
+
+.volume-value { color: #fff; font-size: 12px; font-weight: 700; text-align: right; }
 
 // Music session
 .session-track {
@@ -365,17 +693,17 @@
 }
 
 .cmd-name {
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: 700;
+  font-size: 14px;
   color: #fff;
 }
 
 .cmd-desc {
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 // Logs table is flush against the tab edges (cells carry their own padding);
@@ -415,6 +743,35 @@
 .user-id {
   font-size: 10px;
   margin-left: 4px;
+}
+
+.log-action-name {
+  font-weight: 500;
+}
+
+.log-action-detail {
+  font-size: 11px;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 10px;
+
+  i { font-size: 10px; }
+  .source-icon-hidden { display: none; }
+
+  &.source-discord { color: var(--dc-accent); background: rgba(88, 101, 242, 0.15); }
+  &.source-web     { color: var(--dc-green);  background: rgba(35, 165, 90, 0.15); }
 }
 
 .status-icon {
@@ -463,10 +820,17 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 0;
+  padding: 14px 0;
   border-bottom: 1px solid var(--dc-border);
 
   &:last-child { border-bottom: none; }
+}
+
+.starboard-setting-row-stacked {
+  align-items: stretch;
+  flex-direction: column;
+
+  .starboard-ignore-select { width: min(100%, 320px); }
 }
 
 .starboard-setting-info {
@@ -475,14 +839,14 @@
 }
 
 .starboard-setting-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--dc-text);
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
 }
 
 .starboard-setting-desc {
-  font-size: 11px;
-  margin-top: 2px;
+  font-size: 12px;
+  margin-top: 3px;
 }
 
 .starboard-number-input {
@@ -558,7 +922,18 @@
 .starboard-ignore-select {
   width: 220px;
 
-  ::ng-deep .mat-mdc-text-field-wrapper { height: 40px; }
+  ::ng-deep {
+    .mat-mdc-text-field-wrapper { height: 40px; }
+    .mat-mdc-form-field-flex { height: 40px; align-items: center; }
+    .mat-mdc-form-field-infix {
+      display: flex;
+      align-items: center;
+      min-height: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+    .mat-mdc-form-field-subscript-wrapper { display: none; }
+  }
 }
 
 .cmd-chip {
@@ -571,5 +946,34 @@
   padding: 1px 5px;
   margin-top: 3px;
   &.music { color: var(--dc-accent); background: rgba(88,101,242,.15); }
+  &.fun   { color: var(--dc-yellow); background: rgba(240,177,50,.15); }
   &.off   { color: var(--dc-red);    background: rgba(242,63,66,.1); }
+}
+
+@media (max-width: 900px) {
+  .guild-panel { flex-direction: column; }
+  .guild-nav {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--dc-border);
+    border-radius: 4px 4px 0 0;
+  }
+  .guild-nav-item { width: auto; min-width: max-content; }
+  .guild-nav-item.active { box-shadow: inset 0 -3px 0 var(--dc-accent); }
+}
+
+@media (max-width: 640px) {
+  .guild-header-content { align-items: flex-start; flex-wrap: wrap; }
+  .guild-header-info { min-width: calc(100% - 72px); }
+  .tab-body { padding: 12px; }
+  .settings-row { align-items: stretch; flex-direction: column; gap: 9px; }
+  .settings-inline, .nickname-editor, .list-editor { align-items: stretch; flex-direction: column; }
+  .settings-multi-select, .compact-select { width: 100%; min-width: 0; }
+  .search-row, .starboard-create-row { align-items: stretch; flex-direction: column; }
+  .music-actions { margin-left: 0; }
+  .volume-control { grid-template-columns: 32px minmax(80px, 1fr) 44px 32px; }
+  .queue-duration { display: none; }
+  .logs-table .user-id { display: none; }
 }

@@ -45,6 +45,7 @@ class PlayCommand : ISlashCommand {
 
         val manager = music.getOrCreateManager(guildId)
         val link = manager.link
+        val settings = bot.musicSettingsRegistry.getSettings(guildId)
 
         if (link.state == Link.State.NOT_CONNECTED || link.state == Link.State.DESTROYED) {
             link.connectAudio(channelId)
@@ -61,25 +62,38 @@ class PlayCommand : ISlashCommand {
             is LoadResult.TrackLoaded -> {
                 val track = result.data
                 if (manager.currentTrack == null) {
-                    manager.player.playTrack(track)
+                    manager.play(track)
                     response.respond { content = "Now playing: **${track.info.title}** by ${track.info.author}" }
                 } else {
+                    if (manager.queueSize >= settings.maxQueueSize) {
+                        response.respond { content = "The queue is full (${settings.maxQueueSize} tracks)." }
+                        return
+                    }
                     manager.enqueue(track)
                     response.respond { content = "Added to queue: **${track.info.title}** — position #${manager.queueSize}" }
                 }
             }
 
             is LoadResult.PlaylistLoaded -> {
+                if (!settings.allowPlaylists) {
+                    response.respond { content = "Playlists are disabled in this server's music settings." }
+                    return
+                }
                 val tracks = result.data.tracks
-                val first = tracks.first()
+                val available = (settings.maxQueueSize - manager.queueSize).coerceAtLeast(0)
+                val accepted = if (manager.currentTrack == null) tracks.take(available + 1) else tracks.take(available)
+                val first = accepted.firstOrNull() ?: run {
+                    response.respond { content = "The queue is full (${settings.maxQueueSize} tracks)." }
+                    return
+                }
                 if (manager.currentTrack == null) {
-                    manager.player.playTrack(first)
-                    manager.enqueueAll(tracks.drop(1))
+                    manager.play(first)
+                    manager.enqueueAll(accepted.drop(1))
                 } else {
-                    manager.enqueueAll(tracks)
+                    manager.enqueueAll(accepted)
                 }
                 response.respond {
-                    content = "Queued playlist **${result.data.info.name}** — ${tracks.size} tracks"
+                    content = "Queued playlist **${result.data.info.name}** — ${accepted.size} track(s)"
                 }
             }
 
@@ -89,9 +103,13 @@ class PlayCommand : ISlashCommand {
                     return
                 }
                 if (manager.currentTrack == null) {
-                    manager.player.playTrack(track)
+                    manager.play(track)
                     response.respond { content = "Now playing: **${track.info.title}** by ${track.info.author}" }
                 } else {
+                    if (manager.queueSize >= settings.maxQueueSize) {
+                        response.respond { content = "The queue is full (${settings.maxQueueSize} tracks)." }
+                        return
+                    }
                     manager.enqueue(track)
                     response.respond { content = "Added to queue: **${track.info.title}** — position #${manager.queueSize}" }
                 }

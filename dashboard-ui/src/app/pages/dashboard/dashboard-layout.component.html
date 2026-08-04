@@ -49,9 +49,14 @@
   <mat-sidenav-content>
     <mat-toolbar>
       <nav class="top-tabs">
-        <a class="top-tab" routerLink="/dashboard" routerLinkActive="tab-active">
+        <a class="top-tab" routerLink="/dashboard" routerLinkActive="tab-active"
+           [routerLinkActiveOptions]="{ exact: true }">
           <i class="fa-solid fa-server"></i>
           Servers
+        </a>
+        <a class="top-tab" routerLink="/dashboard/music" routerLinkActive="tab-active">
+          <i class="fa-solid fa-headphones"></i>
+          Music
         </a>
         @if (isAdmin$ | async) {
           <a class="top-tab" routerLink="/admin" routerLinkActive="tab-active">

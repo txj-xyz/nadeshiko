@@ -33,6 +33,7 @@ export interface GuildMusicSessionInfo {
   positionMs: number;
   queueSize: number;
   isPaused: boolean;
+  volume: number;
 }
 
 export interface CommandInfo {
@@ -40,6 +41,7 @@ export interface CommandInfo {
   description: string;
   enabled: boolean;
   isMusic: boolean;
+  isFun: boolean;
 }
 
 export interface GuildDetailResponse {
@@ -66,6 +68,7 @@ export interface GuildCommandState {
   globallyEnabled: boolean;
   guildEnabled: boolean;
   isMusic: boolean;
+  isFun: boolean;
 }
 
 export interface GuildLogEntry {
@@ -74,6 +77,8 @@ export interface GuildLogEntry {
   userName: string;
   timestamp: number;
   success: boolean;
+  source: 'DISCORD' | 'WEB';
+  detail: string | null;
 }
 
 export interface ToggleMusicResponse { musicEnabled: boolean; }
@@ -82,9 +87,24 @@ export interface GuildToggleResponse { id: string; enabled: boolean; }
 export interface GuildCommandToggleResponse { name: string; guildEnabled: boolean; }
 export interface PauseResponse { isPaused: boolean; }
 export interface MusicSearchResponse { results: QueueTrack[]; }
-export interface QueueSongResponse { playing: boolean; track: QueueTrack; }
+export interface QueueSongResponse { playing: boolean; track: QueueTrack; queuedCount: number; }
 export interface GuildVoiceChannelInfo { id: string; name: string; userCount: number; }
 export interface MoveQueueTrackRequest { direction: 'up' | 'down'; }
+export interface MusicSettings {
+  autoDisconnectMinutes: number;
+  alwaysOn: boolean;
+  defaultVolume: number;
+  maxQueueSize: number;
+  allowPlaylists: boolean;
+}
+export interface MusicSettingsUpdateRequest {
+  autoDisconnectMinutes?: number;
+  alwaysOn?: boolean;
+  defaultVolume?: number;
+  maxQueueSize?: number;
+  allowPlaylists?: boolean;
+}
+export interface MusicVolumeResponse { volume: number; }
 export interface BanListResponse { bannedUserIds: string[]; }
 export interface WebhookResponse { url: string | null; }
 
@@ -136,3 +156,26 @@ export interface StarboardSettingsUpdateRequest {
   ignoredChannelIds?: string[];
 }
 export interface GuildEmojiInfo { id: string; name: string; animated: boolean; url: string; }
+
+export interface NicknameResponse { nickname: string | null; }
+
+export type AutomodAction = 'WARN' | 'DELETE' | 'TIMEOUT';
+export interface AutomodConfig {
+  enabled: boolean;
+  linkFilterEnabled: boolean;
+  mentionSpamThreshold: number;
+  capsSpamThreshold: number;
+  action: AutomodAction;
+  timeoutSeconds: number;
+  bannedWords: string[];
+  ignoredChannelIds: string[];
+  ignoredUserIds: string[];
+}
+export interface AutomodSettingsUpdateRequest {
+  enabled?: boolean;
+  linkFilterEnabled?: boolean;
+  mentionSpamThreshold?: number;
+  capsSpamThreshold?: number;
+  action?: AutomodAction;
+  timeoutSeconds?: number;
+}

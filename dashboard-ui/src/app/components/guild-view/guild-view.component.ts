@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Subscription, interval } from 'rxjs';
+import { Observable, Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -14,14 +14,14 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatTabsModule } from '@angular/material/tabs';
 import { AuthService } from '../../services/auth.service';
 import { ApiService } from '../../services/api.service';
 import { StatsService } from '../../services/stats.service';
 import {
   GuildDetailResponse, GuildCommandState, GuildLogEntry, QueueTrack,
   StarboardConfig, StarboardSettingsUpdateRequest, GuildChannelInfo, GuildEmojiInfo,
-  GuildVoiceChannelInfo,
+  GuildVoiceChannelInfo, MusicSettings, MusicSettingsUpdateRequest,
+  NicknameResponse, AutomodConfig, AutomodSettingsUpdateRequest, AutomodAction,
 } from '../../models/models';
 
 const STARBOARD_PRESET_EMOJIS = ['⭐', '🌟', '💫', '✨', '🔥', '❤️', '👍'];
@@ -33,7 +33,6 @@ const STARBOARD_PRESET_EMOJIS = ['⭐', '🌟', '💫', '✨', '🔥', '❤️',
     FormsModule, MatCardModule, MatButtonModule, MatSlideToggleModule,
     MatDividerModule, MatChipsModule, MatTooltipModule, MatTableModule,
     MatMenuModule, MatSelectModule, MatFormFieldModule, MatInputModule,
-    MatTabsModule,
   ],
   templateUrl: './guild-view.component.html',
   styleUrl: './guild-view.component.scss',
@@ -41,21 +40,50 @@ const STARBOARD_PRESET_EMOJIS = ['⭐', '🌟', '💫', '✨', '🔥', '❤️',
 export class GuildViewComponent implements OnInit, OnDestroy {
   detail: GuildDetailResponse | null = null;
   guildId = '';
-  logColumns = ['command', 'user', 'time', 'status'];
+  logColumns = ['command', 'source', 'user', 'time', 'status'];
+
+  activeSection: 'general' | 'music' | 'commands' | 'automod' | 'starboard' | 'activity' = 'general';
+
+  nickname = '';
+  nicknameLoaded = false;
+  savingNickname = false;
+  nicknameError: string | null = null;
+  nicknameSaved = false;
+
+  automod: AutomodConfig | null = null;
+  automodChannels: GuildChannelInfo[] = [];
+  automodBannedWordsInput = '';
+  automodIgnoredChannelIds: string[] = [];
+  automodChannelToAdd = '';
+  automodIgnoredUsersInput = '';
+  savingAutomod = false;
+  automodError: string | null = null;
+  automodSaved = false;
 
   searchQuery = '';
   searchResults: QueueTrack[] = [];
   searching = false;
   searchError = false;
   searchAttempted = false;
+  playingUrl = false;
+  playlistAddedMessage: string | null = null;
   queueingIndex: number | null = null;
   movingIndex: number | null = null;
+  clearingQueue = false;
 
   voiceChannels: GuildVoiceChannelInfo[] = [];
   voiceChannelsLoaded = false;
   voiceChannelsLoading = false;
   selectedVoiceChannelId = '';
   connecting = false;
+  pausing = false;
+  skipping = false;
+  stopping = false;
+
+  musicSettings: MusicSettings | null = null;
+  savingMusicSettings = false;
+  settingVolume = false;
+  togglingGuild = false;
 
   starboard: StarboardConfig | null = null;
   starboardChannels: GuildChannelInfo[] = [];
@@ -63,6 +91,7 @@ export class GuildViewComponent implements OnInit, OnDestroy {
   starboardNewChannelName = '';
   starboardCreating = false;
   customEmojiInput = '';
+  starboardChannelToAdd = '';
   readonly starboardPresetEmojis = STARBOARD_PRESET_EMOJIS;
 
   private routeSub?: Subscription;
@@ -80,9 +109,222 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.paramMap.subscribe(params => {
       this.guildId = params.get('id') ?? '';
       this.detail = null;
+      const requestedSection = params.get('section');
+      this.activeSection = this.isGuildSection(requestedSection) ? requestedSection : 'general';
       this.starboard = null;
+      this.musicSettings = null;
+      this.nicknameLoaded = false;
+      this.automod = null;
       this.startPolling();
       this.loadStarboard();
+      this.loadMusicSettings();
+      this.loadNickname();
+      this.loadAutomod();
+      this.loadAutomodChannels();
+    });
+  }
+
+  private isGuildSection(value: string | null): value is GuildViewComponent['activeSection'] {
+    return value === 'general' || value === 'music' || value === 'commands' ||
+      value === 'automod' || value === 'starboard' || value === 'activity';
+  }
+
+  private loadNickname(): void {
+    this.api.getGuildNickname(this.guildId).subscribe({
+      next: r => {
+        this.nickname = r.nickname ?? '';
+        this.nicknameLoaded = true;
+      },
+      error: () => {
+        this.nicknameLoaded = true;
+        this.nicknameError = 'Could not load the bot nickname.';
+      },
+    });
+  }
+
+  saveNickname(): void {
+    if (this.savingNickname || this.nickname.length > 32) return;
+    this.savingNickname = true;
+    this.nicknameError = null;
+    this.nicknameSaved = false;
+    const value = this.nickname.trim() || null;
+    this.api.updateGuildNickname(this.guildId, value).subscribe({
+      next: (r: NicknameResponse) => {
+        this.nickname = r.nickname ?? '';
+        this.savingNickname = false;
+        this.nicknameSaved = true;
+      },
+      error: () => {
+        this.savingNickname = false;
+        this.nicknameError = 'Nickname update failed. Check that the bot can manage its nickname.';
+      },
+    });
+  }
+
+  private loadAutomod(): void {
+    this.api.getAutomod(this.guildId).subscribe({
+      next: config => this.applyAutomod(config, false),
+      error: () => (this.automodError = 'Could not load automod settings.'),
+    });
+  }
+
+  private loadAutomodChannels(): void {
+    this.api.getGuildChannelList(this.guildId).subscribe({
+      next: channels => (this.automodChannels = channels),
+    });
+  }
+
+  private applyAutomod(config: AutomodConfig, saved = true): void {
+    this.automod = config;
+    this.automodBannedWordsInput = config.bannedWords.join('\n');
+    this.automodIgnoredChannelIds = [...config.ignoredChannelIds];
+    this.automodIgnoredUsersInput = config.ignoredUserIds.join('\n');
+    this.savingAutomod = false;
+    this.automodSaved = saved;
+  }
+
+  updateAutomodSettings(patch: AutomodSettingsUpdateRequest): void {
+    if (this.savingAutomod) return;
+    this.savingAutomod = true;
+    this.automodError = null;
+    this.automodSaved = false;
+    this.api.updateAutomodSettings(this.guildId, patch).subscribe({
+      next: config => this.applyAutomod(config),
+      error: () => {
+        this.savingAutomod = false;
+        this.automodError = 'Could not save automod settings.';
+      },
+    });
+  }
+
+  onAutomodNumberChange(field: 'mentionSpamThreshold' | 'capsSpamThreshold' | 'timeoutSeconds', event: Event): void {
+    const value = Math.round(Number((event.target as HTMLInputElement).value));
+    if (!Number.isFinite(value)) return;
+    this.updateAutomodSettings({ [field]: value });
+  }
+
+  onAutomodActionChange(action: AutomodAction): void {
+    this.updateAutomodSettings({ action });
+  }
+
+  saveAutomodBannedWords(): void {
+    if (this.savingAutomod) return;
+    const words = [...new Set(this.automodBannedWordsInput
+      .split(/[\n,]+/)
+      .map(word => word.trim())
+      .filter(Boolean))];
+    if (words.length > 100) {
+      this.automodError = 'Use at most 100 banned words or phrases.';
+      return;
+    }
+    this.saveAutomodCollection(this.api.updateAutomodBannedWords(this.guildId, words));
+  }
+
+  saveAutomodIgnoredChannels(): void {
+    if (this.savingAutomod) return;
+    this.saveAutomodCollection(
+      this.api.updateAutomodIgnoredChannels(this.guildId, this.automodIgnoredChannelIds),
+    );
+  }
+
+  addAutomodIgnoredChannel(channelId: string): void {
+    if (channelId && !this.automodIgnoredChannelIds.includes(channelId)) {
+      this.automodIgnoredChannelIds = [...this.automodIgnoredChannelIds, channelId];
+      this.automodSaved = false;
+    }
+    this.automodChannelToAdd = '';
+  }
+
+  removeAutomodIgnoredChannel(channelId: string): void {
+    this.automodIgnoredChannelIds = this.automodIgnoredChannelIds.filter(id => id !== channelId);
+    this.automodSaved = false;
+  }
+
+  channelName(channelId: string, channels: GuildChannelInfo[] = this.automodChannels): string {
+    return channels.find(channel => channel.id === channelId)?.name ?? channelId;
+  }
+
+  saveAutomodIgnoredUsers(): void {
+    if (this.savingAutomod) return;
+    const ids = [...new Set(this.automodIgnoredUsersInput.match(/\d{17,20}/g) ?? [])];
+    if (this.automodIgnoredUsersInput.trim() && ids.length === 0) {
+      this.automodError = 'Enter Discord user IDs or paste user mentions.';
+      return;
+    }
+    this.saveAutomodCollection(this.api.updateAutomodIgnoredUsers(this.guildId, ids));
+  }
+
+  private saveAutomodCollection(request: Observable<AutomodConfig>): void {
+    this.savingAutomod = true;
+    this.automodError = null;
+    this.automodSaved = false;
+    request.subscribe({
+      next: config => this.applyAutomod(config),
+      error: () => {
+        this.savingAutomod = false;
+        this.automodError = 'Could not save the automod list.';
+      },
+    });
+  }
+
+  private loadMusicSettings(): void {
+    this.api.getMusicSettings(this.guildId).subscribe({
+      next: s => (this.musicSettings = s),
+    });
+  }
+
+  onAutoDisconnectChange(event: Event): void {
+    const raw = Number((event.target as HTMLInputElement).value);
+    const minutes = Math.min(60, Math.max(1, Number.isFinite(raw) ? Math.round(raw) : 5));
+    this.updateMusicSettings({ autoDisconnectMinutes: minutes });
+  }
+
+  toggleAlwaysOn(event: MatSlideToggleChange): void {
+    this.updateMusicSettings({ alwaysOn: event.checked });
+  }
+
+  togglePlaylists(event: MatSlideToggleChange): void {
+    this.updateMusicSettings({ allowPlaylists: event.checked });
+  }
+
+  onDefaultVolumeChange(event: Event): void {
+    const raw = Number((event.target as HTMLInputElement).value);
+    const volume = Math.min(200, Math.max(1, Number.isFinite(raw) ? Math.round(raw) : 100));
+    this.updateMusicSettings({ defaultVolume: volume });
+  }
+
+  onMaxQueueSizeChange(event: Event): void {
+    const raw = Number((event.target as HTMLInputElement).value);
+    const maxQueueSize = Math.min(500, Math.max(10, Number.isFinite(raw) ? Math.round(raw) : 100));
+    this.updateMusicSettings({ maxQueueSize });
+  }
+
+  setMusicVolume(volume: number): void {
+    if (this.settingVolume || !this.detail?.musicSession) return;
+    const normalized = Math.min(200, Math.max(1, Math.round(volume)));
+    this.settingVolume = true;
+    this.detail.musicSession.volume = normalized;
+    this.api.updateMusicVolume(this.guildId, normalized).subscribe({
+      next: response => {
+        if (this.detail?.musicSession) this.detail.musicSession.volume = response.volume;
+        this.settingVolume = false;
+      },
+      error: () => (this.settingVolume = false),
+    });
+  }
+
+  onMusicVolumeChange(event: Event): void {
+    this.setMusicVolume(Number((event.target as HTMLInputElement).value));
+  }
+
+  private updateMusicSettings(patch: MusicSettingsUpdateRequest): void {
+    this.savingMusicSettings = true;
+    this.api.updateMusicSettings(this.guildId, patch).subscribe({
+      next: s => {
+        this.musicSettings = s;
+        this.savingMusicSettings = false;
+      },
+      error: () => (this.savingMusicSettings = false),
     });
   }
 
@@ -133,20 +375,41 @@ export class GuildViewComponent implements OnInit, OnDestroy {
   }
 
   toggleGuild(): void {
+    if (this.togglingGuild) return;
+    this.togglingGuild = true;
     this.api.toggleGuild(this.guildId).subscribe({
-      next: r => { if (this.detail) this.detail = { ...this.detail, enabled: r.enabled }; },
+      next: r => {
+        this.togglingGuild = false;
+        if (this.detail) this.detail = { ...this.detail, enabled: r.enabled };
+      },
+      error: () => (this.togglingGuild = false),
     });
   }
 
   stopMusic(): void {
+    if (this.stopping) return;
+    this.stopping = true;
     this.api.stopGuildMusic(this.guildId).subscribe({
-      next: () => (this.voiceChannelsLoaded = false),
+      next: () => {
+        this.stopping = false;
+        this.voiceChannelsLoaded = false;
+        // Stopping is unconditional and instantaneous server-side — reflect that
+        // immediately instead of leaving the old "now playing" card up for up to
+        // 3s until the next poll tick happens to land.
+        if (this.detail) {
+          this.detail = { ...this.detail, musicSession: null, queue: [] };
+        }
+      },
+      error: () => (this.stopping = false),
     });
   }
 
   pauseMusic(): void {
+    if (this.pausing) return;
+    this.pausing = true;
     this.api.pauseGuildMusic(this.guildId).subscribe({
       next: r => {
+        this.pausing = false;
         if (this.detail?.musicSession) {
           this.detail = {
             ...this.detail,
@@ -154,11 +417,28 @@ export class GuildViewComponent implements OnInit, OnDestroy {
           };
         }
       },
+      error: () => (this.pausing = false),
     });
   }
 
   skipTrack(): void {
-    this.api.skipGuildMusic(this.guildId).subscribe();
+    if (this.skipping) return;
+    this.skipping = true;
+    this.api.skipGuildMusic(this.guildId).subscribe({
+      next: () => {
+        // Skip changes which track is playing, but the response doesn't say what
+        // the new one is — fetch immediately rather than leaving the stale track
+        // on screen until the next scheduled poll tick.
+        this.api.getGuildDetail(this.guildId).subscribe({
+          next: d => {
+            this.detail = d;
+            this.skipping = false;
+          },
+          error: () => (this.skipping = false),
+        });
+      },
+      error: () => (this.skipping = false),
+    });
   }
 
   removeQueueTrack(index: number): void {
@@ -174,12 +454,41 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     });
   }
 
+  clearQueue(): void {
+    if (this.clearingQueue || !this.detail || this.detail.queue.length === 0) return;
+    this.clearingQueue = true;
+    this.api.clearQueue(this.guildId).subscribe({
+      next: () => {
+        this.clearingQueue = false;
+        if (this.detail) {
+          this.detail = { ...this.detail, queue: [] };
+        }
+      },
+      error: () => (this.clearingQueue = false),
+    });
+  }
+
+  // A pasted URL should just play — no point showing a one-item results list
+  // to click through when there was only ever going to be one thing to add.
+  get isUrlQuery(): boolean {
+    return /^https?:\/\//i.test(this.searchQuery.trim());
+  }
+
+  submitSearch(): void {
+    if (this.isUrlQuery) {
+      this.playUrl();
+    } else {
+      this.searchMusic();
+    }
+  }
+
   searchMusic(): void {
     const query = this.searchQuery.trim();
     if (!query || this.searching) return;
     this.searching = true;
     this.searchError = false;
     this.searchResults = [];
+    this.playlistAddedMessage = null;
     this.api.searchGuildMusic(this.guildId, query).subscribe({
       next: r => {
         this.searchResults = r.results;
@@ -190,6 +499,34 @@ export class GuildViewComponent implements OnInit, OnDestroy {
       error: () => {
         this.searchResults = [];
         this.searching = false;
+        this.searchError = true;
+        this.searchAttempted = true;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  playUrl(): void {
+    const query = this.searchQuery.trim();
+    if (!query || this.playingUrl) return;
+    this.playingUrl = true;
+    this.searchError = false;
+    this.playlistAddedMessage = null;
+    // Index is irrelevant here: the backend loads a pasted URL directly
+    // (not a ytsearch:) so it resolves to either one track or a whole
+    // album/playlist, which the backend queues in full — never a results
+    // list to pick an index from.
+    this.api.queueSearchResult(this.guildId, query, 0).subscribe({
+      next: r => {
+        this.playingUrl = false;
+        this.searchQuery = '';
+        if (r.queuedCount > 1) {
+          this.playlistAddedMessage = `Added ${r.queuedCount} tracks from playlist`;
+        }
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.playingUrl = false;
         this.searchError = true;
         this.searchAttempted = true;
         this.cdr.detectChanges();
@@ -354,6 +691,20 @@ export class GuildViewComponent implements OnInit, OnDestroy {
 
   onIgnoredChannelsChange(ids: string[]): void {
     this.updateStarboard({ ignoredChannelIds: ids });
+  }
+
+  addStarboardIgnoredChannel(channelId: string): void {
+    if (!channelId || !this.starboard || this.starboard.ignoredChannelIds.includes(channelId)) {
+      this.starboardChannelToAdd = '';
+      return;
+    }
+    this.onIgnoredChannelsChange([...this.starboard.ignoredChannelIds, channelId]);
+    this.starboardChannelToAdd = '';
+  }
+
+  removeStarboardIgnoredChannel(channelId: string): void {
+    if (!this.starboard) return;
+    this.onIgnoredChannelsChange(this.starboard.ignoredChannelIds.filter(id => id !== channelId));
   }
 }
 

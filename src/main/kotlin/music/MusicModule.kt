@@ -2,6 +2,7 @@ package music
 
 import NadeshikoBot
 import config.MusicConfig
+import dashboard.MusicSettingsRegistry
 import dev.kord.common.entity.Snowflake
 import dev.kord.core.event.user.VoiceStateUpdateEvent
 import dev.kord.core.on
@@ -23,9 +24,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private val EMPTY_CHANNEL_TIMEOUT = 5.minutes
-
-class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
+class MusicModule(
+    private val nadeshiko: NadeshikoBot,
+    config: MusicConfig,
+    private val settingsRegistry: MusicSettingsRegistry,
+) {
     private val logger = LoggerFactory.getLogger(MusicModule::class.java)
     private val managers = ConcurrentHashMap<Snowflake, GuildMusicManager>()
     private val disconnectJobs = ConcurrentHashMap<Snowflake, Job>()
@@ -128,11 +131,17 @@ class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
 
     private fun scheduleDisconnect(guildId: Snowflake) {
         if (disconnectJobs.containsKey(guildId)) return
-        logger.info("Scheduling auto-disconnect for guild {} (empty channel)", guildId)
+        val guildSettings = settingsRegistry.getSettings(guildId)
+        if (guildSettings.alwaysOn) {
+            logger.debug("Skipping auto-disconnect for guild {} — 24/7 mode is on", guildId)
+            return
+        }
+        val timeout = guildSettings.autoDisconnectMinutes.minutes
+        logger.info("Scheduling auto-disconnect for guild {} in {} (empty channel)", guildId, timeout)
         disconnectJobs[guildId] = lavalink.launch {
-            delay(EMPTY_CHANNEL_TIMEOUT)
+            delay(timeout)
             val manager = managers[guildId] ?: return@launch
-            logger.info("Auto-disconnecting from guild {} — channel empty for {}", guildId, EMPTY_CHANNEL_TIMEOUT)
+            logger.info("Auto-disconnecting from guild {} — channel empty for {}", guildId, timeout)
             manager.stop()
             lavalink.getLink(guildId).disconnectAudio()
             destroyManager(guildId)
@@ -146,8 +155,23 @@ class MusicModule(private val nadeshiko: NadeshikoBot, config: MusicConfig) {
         }
     }
 
+    /**
+     * Called after a dashboard settings change. If 24/7 mode was just turned on,
+     * cancel any disconnect timer already counting down for this guild — without
+     * this the bot would still drop at the *old* deadline despite the new setting.
+     * Turning 24/7 off deliberately doesn't retroactively (re)schedule anything;
+     * the next voice-state change re-evaluates the channel normally.
+     */
+    fun applySettingsChange(guildId: Snowflake) {
+        if (settingsRegistry.getSettings(guildId).alwaysOn) {
+            cancelDisconnectTimer(guildId)
+        }
+    }
+
     fun getOrCreateManager(guildId: Snowflake): GuildMusicManager =
-        managers.getOrPut(guildId) { GuildMusicManager(guildId, lavalink) }
+        managers.getOrPut(guildId) {
+            GuildMusicManager(guildId, lavalink, settingsRegistry.getSettings(guildId).defaultVolume)
+        }
 
     fun getManager(guildId: Snowflake): GuildMusicManager? = managers[guildId]
 
