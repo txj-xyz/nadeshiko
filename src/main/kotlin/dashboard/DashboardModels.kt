@@ -75,6 +75,7 @@ data class GuildMusicSessionInfo(
     val queueSize: Int,
     val isPaused: Boolean,
     val volume: Int,
+    val looping: Boolean,
 )
 
 @Serializable
@@ -167,10 +168,16 @@ data class GuildCommandToggleResponse(val name: String, val guildEnabled: Boolea
 data class PauseResponse(val isPaused: Boolean)
 
 @Serializable
-data class MusicSearchResponse(val results: List<QueueTrackInfo>)
+data class MusicPlaylistInfo(val name: String, val trackCount: Int)
 
 @Serializable
-data class QueueSongRequest(val query: String, val index: Int)
+data class MusicSearchResponse(
+    val results: List<QueueTrackInfo>,
+    val playlist: MusicPlaylistInfo? = null,
+)
+
+@Serializable
+data class QueueSongRequest(val query: String, val index: Int, val action: String = "QUEUE")
 
 @Serializable
 data class QueueSongResponse(val playing: Boolean, val track: QueueTrackInfo, val queuedCount: Int = 1)
@@ -201,6 +208,9 @@ data class MusicVolumeUpdateRequest(val volume: Int)
 
 @Serializable
 data class MusicVolumeResponse(val volume: Int)
+
+@Serializable
+data class MusicLoopResponse(val looping: Boolean)
 
 @Serializable
 data class ConnectVoiceRequest(val channelId: String)

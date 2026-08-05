@@ -18,7 +18,7 @@ private const val MAX_AUTO_DISCONNECT_MINUTES = 60
 private const val MIN_VOLUME = 1
 private const val MAX_VOLUME = 200
 private const val MIN_QUEUE_SIZE = 10
-private const val MAX_QUEUE_SIZE = 500
+private const val MAX_QUEUE_SIZE = 5000
 const val DEFAULT_AUTO_DISCONNECT_MINUTES = 5
 
 data class MusicGuildSettings(
@@ -27,7 +27,7 @@ data class MusicGuildSettings(
     // 24/7 mode — the bot stays connected indefinitely and ignores an empty channel.
     val alwaysOn: Boolean = false,
     val defaultVolume: Int = 100,
-    val maxQueueSize: Int = 100,
+    val maxQueueSize: Int = 5000,
     val allowPlaylists: Boolean = true,
 )
 

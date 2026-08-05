@@ -124,10 +124,11 @@ class DashboardServer(
             currentTrack = track?.info?.title,
             currentTrackArtwork = track?.info?.artworkUrl,
             durationMs = track?.info?.length ?: 0L,
-            positionMs = if (track != null) runCatching { manager.player.position }.getOrDefault(0L) else 0L,
+            positionMs = if (track != null) manager.positionMs else 0L,
             queueSize = manager.queueSize,
             isPaused = manager.isPaused,
             volume = manager.volume,
+            looping = manager.looping,
         )
     }
 
@@ -167,17 +168,26 @@ class DashboardServer(
         )
     }
 
+    private data class TrackSearchResult(
+        val tracks: List<Track>,
+        val playlistName: String? = null,
+    )
+
     // Plain text is treated as a YouTube search term; a pasted URL (track or playlist)
-    // is loaded directly. Either way the caller gets back a pickable list of candidates.
-    private suspend fun searchTracks(link: Link, query: String): List<Track> {
+    // is loaded directly. Playlist identity is retained so the dashboard can clearly
+    // distinguish "queue this one track" from "queue the entire playlist".
+    private suspend fun searchTracks(link: Link, query: String): TrackSearchResult {
         val target = if (isTrackUrl(query)) query else "ytsearch:$query"
         return when (val result = link.loadItem(target)) {
-            is LoadResult.SearchResult -> result.data.tracks
-            is LoadResult.TrackLoaded -> listOf(result.data)
-            is LoadResult.PlaylistLoaded -> result.data.tracks
+            is LoadResult.SearchResult -> TrackSearchResult(result.data.tracks)
+            is LoadResult.TrackLoaded -> TrackSearchResult(listOf(result.data))
+            is LoadResult.PlaylistLoaded -> TrackSearchResult(
+                tracks = result.data.tracks,
+                playlistName = result.data.info.name,
+            )
             is LoadResult.NoMatches -> {
                 logger.debug("Dashboard search '{}' — Lavalink reported no matches", query)
-                emptyList()
+                TrackSearchResult(emptyList())
             }
             is LoadResult.LoadFailed -> {
                 // Distinct from NoMatches: Lavalink itself errored (source plugin failure,
@@ -187,7 +197,7 @@ class DashboardServer(
                     "Dashboard search '{}' failed: {}", query,
                     result.data.message ?: "unknown Lavalink error",
                 )
-                emptyList()
+                TrackSearchResult(emptyList())
             }
         }
     }
@@ -517,10 +527,30 @@ class DashboardServer(
                 val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
                     call.respond(HttpStatusCode.NotFound); return@post
                 }
+                if (manager.currentTrack == null) {
+                    call.respond(HttpStatusCode.Conflict); return@post
+                }
                 val paused = manager.togglePause()
                 logger.info("Music {} for guild {} via dashboard", if (paused) "paused" else "resumed", guildId)
                 logWebAction(guildId, session, if (paused) "Pause" else "Resume")
                 call.respond(PauseResponse(paused))
+            }
+
+            post("/api/guilds/{id}/music/start") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                if (manager.currentTrack != null || !manager.playNext()) {
+                    call.respond(HttpStatusCode.Conflict); return@post
+                }
+                logger.info("Queued playback started for guild {} via dashboard", guildId)
+                logWebAction(guildId, session, "Start Queue", manager.currentTrack?.info?.title)
+                call.respond(mapOf("ok" to true))
             }
 
             post("/api/guilds/{id}/music/skip") {
@@ -676,7 +706,7 @@ class DashboardServer(
                 if (body.defaultVolume != null && body.defaultVolume !in 1..200) {
                     call.respond(HttpStatusCode.BadRequest); return@put
                 }
-                if (body.maxQueueSize != null && body.maxQueueSize !in 10..500) {
+                if (body.maxQueueSize != null && body.maxQueueSize !in 10..5000) {
                     call.respond(HttpStatusCode.BadRequest); return@put
                 }
                 val snowflake = Snowflake(guildId)
@@ -720,6 +750,21 @@ class DashboardServer(
                 call.respond(MusicVolumeResponse(volume))
             }
 
+            post("/api/guilds/{id}/music/loop") {
+                val session = call.sessions.get<UserSession>() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized); return@post
+                }
+                val guildId = call.parameters["id"] ?: run { call.respond(HttpStatusCode.BadRequest); return@post }
+                if (!session.canManageGuild(guildId)) { call.respond(HttpStatusCode.Forbidden); return@post }
+                val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
+                    call.respond(HttpStatusCode.NotFound); return@post
+                }
+                if (manager.currentTrack == null) { call.respond(HttpStatusCode.Conflict); return@post }
+                val looping = manager.toggleLoop()
+                logWebAction(guildId, session, "Loop Current Track", if (looping) "On" else "Off")
+                call.respond(MusicLoopResponse(looping))
+            }
+
             // ── Guild music search / queue-by-search (guild managers) ─────
 
             get("/api/guilds/{id}/music/search") {
@@ -733,8 +778,10 @@ class DashboardServer(
                 val manager = bot.musicModule?.getManager(Snowflake(guildId)) ?: run {
                     call.respond(HttpStatusCode.NotFound); return@get
                 }
-                val results = searchTracks(manager.link, query).take(MAX_SEARCH_RESULTS).map { it.toQueueTrackInfo() }
-                call.respond(MusicSearchResponse(results))
+                val search = searchTracks(manager.link, query)
+                val results = search.tracks.take(MAX_SEARCH_RESULTS).map { it.toQueueTrackInfo() }
+                val playlist = search.playlistName?.let { MusicPlaylistInfo(it, search.tracks.size) }
+                call.respond(MusicSearchResponse(results, playlist))
             }
 
             post("/api/guilds/{id}/music/queue") {
@@ -748,61 +795,60 @@ class DashboardServer(
                 }
                 val body = call.receive<QueueSongRequest>()
                 if (body.query.isBlank()) { call.respond(HttpStatusCode.BadRequest); return@post }
+                val action = body.action.uppercase()
+                if (action != "QUEUE" && action != "PLAY_NOW" && action != "QUEUE_PLAYLIST") {
+                    call.respond(HttpStatusCode.BadRequest); return@post
+                }
+                val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
+                val search = searchTracks(manager.link, body.query)
 
-                // A pasted link can resolve to a whole album/playlist, not just one track —
-                // queue everything Lavalink returns for it instead of picking a single index
-                // (index only ever makes sense for a text search's pickable result list).
-                if (isTrackUrl(body.query)) {
-                    val tracks = searchTracks(manager.link, body.query)
-                    val first = tracks.firstOrNull() ?: run {
-                        call.respond(HttpStatusCode.NotFound); return@post
+                if (action == "QUEUE_PLAYLIST") {
+                    val playlistName = search.playlistName ?: run {
+                        call.respond(HttpStatusCode.BadRequest); return@post
                     }
-                    val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
-                    if (tracks.size > 1 && !settings.allowPlaylists) {
-                        call.respond(HttpStatusCode.Forbidden); return@post
+                    if (!settings.allowPlaylists) {
+                        call.respond(HttpStatusCode.Conflict); return@post
                     }
-                    val startedPlaying = manager.currentTrack == null
                     val available = (settings.maxQueueSize - manager.queueSize).coerceAtLeast(0)
-                    val accepted = if (startedPlaying) tracks.take(available + 1) else tracks.take(available)
-                    if (accepted.isEmpty()) { call.respond(HttpStatusCode.Conflict); return@post }
-                    if (startedPlaying) {
-                        manager.play(first)
-                        manager.enqueueAll(accepted.drop(1))
-                    } else {
-                        manager.enqueueAll(accepted)
+                    val accepted = search.tracks.take(available)
+                    if (accepted.isEmpty()) {
+                        call.respond(HttpStatusCode.Conflict); return@post
                     }
+                    manager.enqueueAll(accepted)
                     logger.info(
-                        "{} track(s) from link {} for guild {} via dashboard{}",
-                        accepted.size, if (startedPlaying) "started playing" else "queued", guildId,
-                        if (accepted.size > 1) " (playlist/album)" else "",
+                        "Playlist '{}' queued for guild {} via dashboard ({} of {} tracks)",
+                        playlistName, guildId, accepted.size, search.tracks.size,
                     )
                     logWebAction(
-                        guildId, session, if (startedPlaying) "Play Track" else "Queue Track",
-                        if (accepted.size > 1) "${first.info.title} + ${accepted.size - 1} more (playlist)" else first.info.title,
+                        guildId,
+                        session,
+                        "Queue Playlist",
+                        "$playlistName (${accepted.size} of ${search.tracks.size} tracks)",
                     )
-                    call.respond(QueueSongResponse(playing = startedPlaying, track = first.toQueueTrackInfo(), queuedCount = accepted.size))
+                    call.respond(
+                        QueueSongResponse(
+                            playing = false,
+                            track = accepted.first().toQueueTrackInfo(),
+                            queuedCount = accepted.size,
+                        )
+                    )
                     return@post
                 }
 
-                // Re-run the same search rather than caching results server-side — simplest
-                // option that needs no session-scoped state (see Track's constructor: it can't
-                // be rebuilt from just the encoded id returned by an earlier search response).
-                val track = searchTracks(manager.link, body.query).getOrNull(body.index) ?: run {
+                val track = search.tracks.getOrNull(body.index) ?: run {
                     call.respond(HttpStatusCode.NotFound); return@post
                 }
-
-                val startedPlaying = manager.currentTrack == null
-                val settings = bot.musicSettingsRegistry.getSettings(Snowflake(guildId))
-                if (!startedPlaying && manager.queueSize >= settings.maxQueueSize) {
+                if (action == "QUEUE" && manager.queueSize >= settings.maxQueueSize) {
                     call.respond(HttpStatusCode.Conflict); return@post
                 }
-                if (startedPlaying) manager.play(track) else manager.enqueue(track)
+                val playing = action == "PLAY_NOW"
+                if (playing) manager.play(track) else manager.enqueue(track)
                 logger.info(
                     "Track '{}' {} for guild {} via dashboard search",
-                    track.info.title, if (startedPlaying) "started playing" else "queued", guildId,
+                    track.info.title, if (playing) "started playing" else "queued", guildId,
                 )
-                logWebAction(guildId, session, if (startedPlaying) "Play Track" else "Queue Track", track.info.title)
-                call.respond(QueueSongResponse(playing = startedPlaying, track = track.toQueueTrackInfo()))
+                logWebAction(guildId, session, if (playing) "Play Track Now" else "Queue Track", track.info.title)
+                call.respond(QueueSongResponse(playing = playing, track = track.toQueueTrackInfo()))
             }
 
             // ── Global log webhook (admin only) ───────────────────────────
@@ -1303,10 +1349,11 @@ class DashboardServer(
                     currentTrack = track?.info?.title,
                     currentTrackArtwork = track?.info?.artworkUrl,
                     durationMs = track?.info?.length ?: 0L,
-                    positionMs = if (track != null) runCatching { manager.player.position }.getOrDefault(0L) else 0L,
+                    positionMs = if (track != null) manager.positionMs else 0L,
                     queueSize = manager.queueSize,
                     isPaused = manager.isPaused,
                     volume = manager.volume,
+                    looping = manager.looping,
                 )
             } ?: emptyList()
         } else emptyList()

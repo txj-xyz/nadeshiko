@@ -34,29 +34,49 @@
                   <div class="track-art track-art-empty"><i class="fa-solid fa-music"></i></div>
                 }
                 <div class="track-copy">
-                  <strong>{{ session.currentTrack ?? 'Connected — nothing playing' }}</strong>
-                  <span>{{ session.queueSize }} queued · {{ session.volume }}% volume</span>
-                  <div class="track-progress"><span [style.width.%]="progress(session)"></span></div>
+                  <strong>{{ session.currentTrack ?? (session.queueSize > 0 ? 'Queue ready' : 'Connected') }}</strong>
+                  <span>
+                    {{ session.currentTrack
+                      ? session.queueSize + ' queued · ' + session.volume + '% volume' + (session.looping ? ' · looping' : '')
+                      : (session.queueSize > 0 ? session.queueSize + ' tracks waiting to start' : 'Nothing is playing') }}
+                  </span>
+                  @if (session.currentTrack) {
+                    <div class="track-progress"><span [style.width.%]="progress(session)"></span></div>
+                  }
                 </div>
               </div>
 
               <div class="control-row">
-                <button type="button" class="icon-control" (click)="pause(session)"
-                        [disabled]="busyGuilds.has(guild.id)" [matTooltip]="session.isPaused ? 'Resume' : 'Pause'">
-                  <i class="fa-solid" [class.fa-play]="session.isPaused" [class.fa-pause]="!session.isPaused"></i>
-                </button>
-                <button type="button" class="icon-control" (click)="skip(session)"
-                        [disabled]="busyGuilds.has(guild.id)" matTooltip="Skip">
-                  <i class="fa-solid fa-forward-step"></i>
-                </button>
+                @if (session.currentTrack) {
+                  <button type="button" class="icon-control" (click)="pause(session)"
+                          [disabled]="busyGuilds.has(guild.id)" [matTooltip]="session.isPaused ? 'Resume' : 'Pause'">
+                    <i class="fa-solid" [class.fa-play]="session.isPaused" [class.fa-pause]="!session.isPaused"></i>
+                  </button>
+                  <button type="button" class="icon-control" (click)="skip(session)"
+                          [disabled]="busyGuilds.has(guild.id)" matTooltip="Skip">
+                    <i class="fa-solid fa-forward-step"></i>
+                  </button>
+                  <button type="button" class="icon-control" [class.active]="session.looping" (click)="loop(session)"
+                          [disabled]="busyGuilds.has(guild.id)" matTooltip="Loop current song">
+                    <i class="fa-solid fa-repeat"></i>
+                  </button>
+                } @else if (session.queueSize > 0) {
+                  <button type="button" class="start-queue-control" (click)="start(session)"
+                          [disabled]="busyGuilds.has(guild.id)">
+                    <i class="fa-solid fa-play"></i> Start queue
+                  </button>
+                }
                 <button type="button" class="icon-control danger" (click)="stop(session)"
                         [disabled]="busyGuilds.has(guild.id)" matTooltip="Stop and disconnect">
                   <i class="fa-solid fa-stop"></i>
                 </button>
-                <i class="fa-solid fa-volume-low volume-icon"></i>
-                <input class="volume-slider" type="range" min="1" max="200" [value]="session.volume"
-                       [disabled]="busyGuilds.has(guild.id)" (change)="setVolume(session, $event)"
-                       aria-label="Music volume">
+                <label class="card-volume-control">
+                  <span><i class="fa-solid fa-volume-high"></i> Volume</span>
+                  <input class="volume-slider" type="range" min="1" max="200" [value]="session.volume"
+                         (input)="setVolume(session, $event)"
+                         aria-label="Music volume">
+                  <strong>{{ session.volume }}%</strong>
+                </label>
               </div>
             } @else {
               <div class="inactive-state"><i class="fa-solid fa-headphones"></i> No active voice session</div>

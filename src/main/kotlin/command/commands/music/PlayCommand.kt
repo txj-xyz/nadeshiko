@@ -15,7 +15,7 @@ import dev.schlaubi.lavakord.rest.loadItem
 
 class PlayCommand : ISlashCommand {
     override val name = "play"
-    override val description = "Play a track or add it to the queue"
+    override val description = "Add a track to the end of the queue"
     override val module = CommandModule.MUSIC
 
     override fun register(builder: ChatInputCreateBuilder) {
