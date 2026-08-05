@@ -34,6 +34,7 @@ export interface GuildMusicSessionInfo {
   queueSize: number;
   isPaused: boolean;
   volume: number;
+  looping: boolean;
 }
 
 export interface CommandInfo {
@@ -86,8 +87,10 @@ export interface ToggleCommandResponse { name: string; enabled: boolean; }
 export interface GuildToggleResponse { id: string; enabled: boolean; }
 export interface GuildCommandToggleResponse { name: string; guildEnabled: boolean; }
 export interface PauseResponse { isPaused: boolean; }
-export interface MusicSearchResponse { results: QueueTrack[]; }
+export interface MusicPlaylistInfo { name: string; trackCount: number; }
+export interface MusicSearchResponse { results: QueueTrack[]; playlist: MusicPlaylistInfo | null; }
 export interface QueueSongResponse { playing: boolean; track: QueueTrack; queuedCount: number; }
+export type MusicQueueAction = 'QUEUE' | 'PLAY_NOW' | 'QUEUE_PLAYLIST';
 export interface GuildVoiceChannelInfo { id: string; name: string; userCount: number; }
 export interface MoveQueueTrackRequest { direction: 'up' | 'down'; }
 export interface MusicSettings {
@@ -105,6 +108,7 @@ export interface MusicSettingsUpdateRequest {
   allowPlaylists?: boolean;
 }
 export interface MusicVolumeResponse { volume: number; }
+export interface MusicLoopResponse { looping: boolean; }
 export interface BanListResponse { bannedUserIds: string[]; }
 export interface WebhookResponse { url: string | null; }
 

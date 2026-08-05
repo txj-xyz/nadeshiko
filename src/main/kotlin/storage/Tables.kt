@@ -86,7 +86,7 @@ object MusicSettingsTable : Table("music_settings") {
     // 24/7 mode — the bot never auto-disconnects for an empty voice channel.
     val alwaysOn = bool("always_on").default(false)
     val defaultVolume = integer("default_volume").default(100)
-    val maxQueueSize = integer("max_queue_size").default(100)
+    val maxQueueSize = integer("max_queue_size").default(5000)
     val allowPlaylists = bool("allow_playlists").default(true)
     override val primaryKey = PrimaryKey(guildId)
 }

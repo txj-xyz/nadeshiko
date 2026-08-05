@@ -139,7 +139,7 @@
                   </div>
                   <div class="music-setting">
                     <span class="music-setting-label">Queue limit</span>
-                    <input matInput type="number" min="10" max="500" class="auto-disconnect-input"
+                    <input matInput type="number" min="10" max="5000" class="auto-disconnect-input queue-limit-input"
                            [value]="musicSettings.maxQueueSize" [disabled]="savingMusicSettings"
                            (change)="onMaxQueueSizeChange($event)">
                     <span class="music-setting-label">tracks</span>
@@ -154,55 +154,87 @@
                   }
                 </div>
               }
-              @if (detail.musicSession) {
-                <div class="tab-action-bar">
+              @if (detail.musicSession; as s) {
+                <div class="tab-action-bar playback-toolbar">
                   <div class="music-actions">
-                    <button mat-stroked-button class="btn-sm" (click)="pauseMusic()" [disabled]="pausing"
-                            [matTooltip]="detail.musicSession.isPaused ? 'Resume playback' : 'Pause playback'">
-                      <i class="fa-solid" [class.fa-play]="detail.musicSession.isPaused && !pausing"
-                         [class.fa-pause]="!detail.musicSession.isPaused && !pausing"
-                         [class.fa-spinner]="pausing" [class.fa-spin]="pausing"></i>
-                      {{ detail.musicSession.isPaused ? 'Resume' : 'Pause' }}
-                    </button>
-                    <button mat-stroked-button class="btn-sm" (click)="skipTrack()" [disabled]="skipping" matTooltip="Skip to next track">
-                      <i class="fa-solid" [class.fa-forward-step]="!skipping" [class.fa-spinner]="skipping" [class.fa-spin]="skipping"></i>
-                      {{ skipping ? 'Skipping…' : 'Skip' }}
-                    </button>
+                    @if (s.currentTrack) {
+                      <button mat-stroked-button class="btn-sm" (click)="pauseMusic()" [disabled]="pausing"
+                              [matTooltip]="s.isPaused ? 'Resume playback' : 'Pause playback'">
+                        <i class="fa-solid" [class.fa-play]="s.isPaused && !pausing"
+                           [class.fa-pause]="!s.isPaused && !pausing"
+                           [class.fa-spinner]="pausing" [class.fa-spin]="pausing"></i>
+                        {{ s.isPaused ? 'Resume' : 'Pause' }}
+                      </button>
+                      <button mat-stroked-button class="btn-sm" (click)="skipTrack()" [disabled]="skipping" matTooltip="Skip to next track">
+                        <i class="fa-solid" [class.fa-forward-step]="!skipping" [class.fa-spinner]="skipping" [class.fa-spin]="skipping"></i>
+                        {{ skipping ? 'Skipping…' : 'Skip' }}
+                      </button>
+                      <button mat-stroked-button class="btn-sm" [class.loop-active]="s.looping"
+                              (click)="toggleLoop()" [disabled]="togglingLoop" matTooltip="Loop the current song">
+                        <i class="fa-solid" [class.fa-repeat]="!togglingLoop"
+                           [class.fa-spinner]="togglingLoop" [class.fa-spin]="togglingLoop"></i>
+                        {{ s.looping ? 'Looping' : 'Loop' }}
+                      </button>
+                    } @else if (s.queueSize > 0) {
+                      <button mat-flat-button color="primary" class="btn-sm start-queue-btn"
+                              (click)="startQueue()" [disabled]="startingQueue">
+                        <i class="fa-solid" [class.fa-play]="!startingQueue"
+                           [class.fa-spinner]="startingQueue" [class.fa-spin]="startingQueue"></i>
+                        {{ startingQueue ? 'Starting…' : 'Start queue' }}
+                      </button>
+                    }
                     <button mat-stroked-button class="btn-sm btn-red-ghost" (click)="stopMusic()" [disabled]="stopping">
                       <i class="fa-solid" [class.fa-stop]="!stopping" [class.fa-spinner]="stopping" [class.fa-spin]="stopping"></i>
                       {{ stopping ? 'Stopping…' : 'Stop & Disconnect' }}
                     </button>
                   </div>
+                  <label class="compact-volume-control" [class.saving]="settingVolume">
+                    <span class="volume-label"><i class="fa-solid fa-volume-high"></i> Volume</span>
+                    <input type="range" min="1" max="200" step="1" [value]="s.volume"
+                           (input)="onMusicVolumeInput($event)"
+                           aria-label="Music volume">
+                    <span class="volume-value">{{ s.volume }}%</span>
+                  </label>
                 </div>
               }
 
               @if (detail.musicSession; as s) {
-                <div class="session-track">{{ s.currentTrack ?? 'Unknown' }}</div>
-                <div class="session-meta">
-                  <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
-                  <mat-chip-set>
-                    <mat-chip>{{ s.queueSize }} in queue</mat-chip>
-                    @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
-                  </mat-chip-set>
-                </div>
-                <div class="progress-bar-container">
-                  <div class="fill" [style.width.%]="progressPct(s.positionMs, s.durationMs)"></div>
-                </div>
-
-                <div class="volume-control" [class.saving]="settingVolume">
-                  <button type="button" class="volume-step" [disabled]="settingVolume || s.volume <= 1"
-                          (click)="setMusicVolume(s.volume - 10)" aria-label="Lower volume">
-                    <i class="fa-solid fa-volume-low"></i>
-                  </button>
-                  <input type="range" min="1" max="200" step="1" [value]="s.volume"
-                         [disabled]="settingVolume" (change)="onMusicVolumeChange($event)"
-                         aria-label="Music volume">
-                  <span class="volume-value">{{ s.volume }}%</span>
-                  <button type="button" class="volume-step" [disabled]="settingVolume || s.volume >= 200"
-                          (click)="setMusicVolume(s.volume + 10)" aria-label="Raise volume">
-                    <i class="fa-solid fa-volume-high"></i>
-                  </button>
-                </div>
+                @if (s.currentTrack) {
+                  <div class="now-playing-panel">
+                    @if (s.currentTrackArtwork) {
+                      <img class="now-playing-art" [src]="s.currentTrackArtwork" [alt]="s.currentTrack + ' cover art'">
+                    } @else {
+                      <div class="now-playing-art now-playing-art-placeholder" aria-hidden="true">
+                        <i class="fa-solid fa-music"></i>
+                      </div>
+                    }
+                    <div class="now-playing-copy">
+                      <div class="now-playing-label">Now playing</div>
+                      <div class="session-track">{{ s.currentTrack }}</div>
+                      <div class="session-meta">
+                        <span class="text-muted">{{ formatDuration(s.positionMs) }} / {{ formatDuration(s.durationMs) }}</span>
+                        <mat-chip-set>
+                          <mat-chip>{{ s.queueSize }} in queue</mat-chip>
+                          @if (s.isPaused) { <mat-chip class="chip-paused">⏸ Paused</mat-chip> }
+                          @if (s.looping) { <mat-chip class="chip-looping">🔁 Looping</mat-chip> }
+                        </mat-chip-set>
+                      </div>
+                      <div class="progress-bar-container">
+                        <div class="fill" [style.width.%]="progressPct(s.positionMs, s.durationMs)"></div>
+                      </div>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="queue-ready-state">
+                    <i class="fa-solid fa-list-check"></i>
+                    <div>
+                      <div class="queue-ready-title">{{ s.queueSize > 0 ? 'Queue ready' : 'Connected' }}</div>
+                      <div class="text-muted">
+                        {{ s.queueSize > 0 ? s.queueSize + ' tracks are waiting. Start the queue when you are ready.' : 'Nothing is playing yet.' }}
+                      </div>
+                    </div>
+                  </div>
+                }
 
                 <!-- Search -->
                 <div class="search-row">
@@ -211,9 +243,9 @@
                     <input matInput placeholder="Search for a song, or paste a YouTube/Spotify link…" [(ngModel)]="searchQuery"
                            (keydown.enter)="submitSearch()">
                   </div>
-                  <button mat-flat-button color="primary" [disabled]="(searching || playingUrl) || !searchQuery.trim()"
+                  <button mat-flat-button color="primary" [disabled]="searching || !searchQuery.trim()"
                           (click)="submitSearch()">
-                    {{ isUrlQuery ? (playingUrl ? 'Playing…' : 'Play') : (searching ? 'Searching…' : 'Search') }}
+                    {{ searching ? 'Loading…' : (isUrlQuery ? 'Load link' : 'Search') }}
                   </button>
                 </div>
                 @if (playlistAddedMessage) {
@@ -235,8 +267,44 @@
                   </div>
                 }
                 @if (searchResults.length > 0) {
-                  <div class="queue-list search-results">
-                    @for (r of searchResults; track trackBySearchIdx($index, r)) {
+                  @if (searchPlaylist; as playlist) {
+                    <div class="playlist-result-banner">
+                      <div class="playlist-result-summary">
+                        <div class="playlist-result-icon"><i class="fa-solid fa-list-ul"></i></div>
+                        <div>
+                          <div class="playlist-result-eyebrow">Playlist found</div>
+                          <div class="playlist-result-name">{{ playlist.name }}</div>
+                          <div class="playlist-result-help text-muted">
+                            {{ playlist.trackCount }} tracks · Add everything at once, or choose individual tracks below.
+                          </div>
+                        </div>
+                      </div>
+                      <div class="playlist-result-actions">
+                        <button mat-flat-button color="primary" class="playlist-add-all"
+                                [disabled]="pendingSearchAction !== null || musicSettings?.allowPlaylists === false"
+                                (click)="queueEntirePlaylist()">
+                          <i class="fa-solid"
+                             [class.fa-list-check]="pendingSearchAction?.action !== 'QUEUE_PLAYLIST'"
+                             [class.fa-spinner]="pendingSearchAction?.action === 'QUEUE_PLAYLIST'"
+                             [class.fa-spin]="pendingSearchAction?.action === 'QUEUE_PLAYLIST'"></i>
+                          {{ pendingSearchAction?.action === 'QUEUE_PLAYLIST' ? 'Adding…' : 'Queue all' }}
+                        </button>
+                        <button mat-stroked-button class="playlist-browse-tracks"
+                                (click)="showPlaylistTracks = !showPlaylistTracks">
+                          <i class="fa-solid" [class.fa-chevron-down]="!showPlaylistTracks" [class.fa-chevron-up]="showPlaylistTracks"></i>
+                          {{ showPlaylistTracks ? 'Hide tracks' : 'Choose tracks' }}
+                        </button>
+                      </div>
+                      @if (musicSettings?.allowPlaylists === false) {
+                        <div class="playlist-disabled-note">
+                          <i class="fa-solid fa-circle-info"></i> Playlist queuing is disabled in this server's music settings.
+                        </div>
+                      }
+                    </div>
+                  }
+                  @if (!searchPlaylist || showPlaylistTracks) {
+                    <div class="queue-list search-results">
+                      @for (r of searchResults; track trackBySearchIdx($index, r)) {
                       <div class="queue-row">
                         @if (r.artworkUrl) {
                           <img class="queue-art" [src]="r.artworkUrl" alt="">
@@ -248,15 +316,28 @@
                           @if (r.author) { <div class="queue-author text-muted">{{ r.author }}</div> }
                         </div>
                         <span class="queue-duration text-muted">{{ formatDuration(r.durationMs) }}</span>
-                        <button mat-icon-button class="queue-add" matTooltip="Add to queue"
-                                [disabled]="queueingIndex !== null"
-                                (click)="queueSearchResult($index)">
-                          <i class="fa-solid" [class.fa-plus]="queueingIndex !== $index"
-                             [class.fa-spinner]="queueingIndex === $index" [class.fa-spin]="queueingIndex === $index"></i>
-                        </button>
+                        <div class="search-result-actions">
+                          <button mat-stroked-button class="btn-sm result-play-now"
+                                  [disabled]="pendingSearchAction !== null"
+                                  (click)="queueSearchResult($index, 'PLAY_NOW')">
+                            <i class="fa-solid" [class.fa-play]="pendingSearchAction?.index !== $index || pendingSearchAction?.action !== 'PLAY_NOW'"
+                               [class.fa-spinner]="pendingSearchAction?.index === $index && pendingSearchAction?.action === 'PLAY_NOW'"
+                               [class.fa-spin]="pendingSearchAction?.index === $index && pendingSearchAction?.action === 'PLAY_NOW'"></i>
+                            Play now
+                          </button>
+                          <button mat-stroked-button class="btn-sm"
+                                  [disabled]="pendingSearchAction !== null"
+                                  (click)="queueSearchResult($index, 'QUEUE')">
+                            <i class="fa-solid" [class.fa-plus]="pendingSearchAction?.index !== $index || pendingSearchAction?.action !== 'QUEUE'"
+                               [class.fa-spinner]="pendingSearchAction?.index === $index && pendingSearchAction?.action === 'QUEUE'"
+                               [class.fa-spin]="pendingSearchAction?.index === $index && pendingSearchAction?.action === 'QUEUE'"></i>
+                            Add track
+                          </button>
+                        </div>
                       </div>
-                    }
-                  </div>
+                      }
+                    </div>
+                  }
                 }
 
                 <!-- Queue -->
@@ -558,7 +639,7 @@
                     </button>
                   </div>
                 } @else {
-                  <div class="starboard-setting-row starboard-setting-row-stacked">
+                  <div class="starboard-setting-row">
                     <div class="starboard-setting-info">
                       <div class="starboard-setting-name">Star limit</div>
                       <div class="starboard-setting-desc text-muted">Stars required before a message is posted (1–25)</div>
@@ -649,7 +730,7 @@
                     </mat-menu>
                   </div>
 
-                  <div class="starboard-setting-row">
+                  <div class="starboard-setting-row starboard-setting-row-stacked">
                     <div class="starboard-setting-info">
                       <div class="starboard-setting-name">Ignore stars in these channels</div>
                       <div class="starboard-setting-desc text-muted">Reactions in these channels never count toward the starboard</div>

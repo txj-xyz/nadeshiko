@@ -53,6 +53,7 @@ class MusicModule(
 
     private fun setupLavalinkEvents() {
         lavalink.on<TrackStartEvent>(scope = lavalink) {
+            managers[Snowflake(guildId)]?.trackStarted(track)
             nadeshiko.webhookLogger.music(
                 title = "▶ Now playing",
                 description = track.info.title,
@@ -63,7 +64,12 @@ class MusicModule(
         lavalink.on<TrackEndEvent>(scope = lavalink) {
             if (!reason.mayStartNext) return@on
             val manager = managers[Snowflake(guildId)] ?: return@on
-            if (!manager.playNext()) {
+            val started = if (reason.name == "FINISHED") {
+                manager.handleNaturalTrackEnd(track)
+            } else {
+                manager.handleFailedTrack()
+            }
+            if (!started) {
                 logger.debug("Queue exhausted in guild {}", guildId)
             }
         }
@@ -79,7 +85,8 @@ class MusicModule(
                 guildId = guildId.toString(),
                 isError = true,
             )
-            managers[Snowflake(guildId)]?.playNext()
+            // Lavalink follows this with a LOAD_FAILED TrackEndEvent, which owns
+            // advancing the queue. Advancing here too would skip two tracks.
         }
 
         lavalink.on<TrackStuckEvent>(scope = lavalink) {
@@ -93,7 +100,7 @@ class MusicModule(
                 guildId = guildId.toString(),
                 isError = true,
             )
-            managers[Snowflake(guildId)]?.playNext()
+            managers[Snowflake(guildId)]?.handleFailedTrack()
         }
     }
 

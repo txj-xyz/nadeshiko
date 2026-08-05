@@ -22,6 +22,7 @@ import {
   StarboardConfig, StarboardSettingsUpdateRequest, GuildChannelInfo, GuildEmojiInfo,
   GuildVoiceChannelInfo, MusicSettings, MusicSettingsUpdateRequest,
   NicknameResponse, AutomodConfig, AutomodSettingsUpdateRequest, AutomodAction,
+  MusicQueueAction,
 } from '../../models/models';
 
 const STARBOARD_PRESET_EMOJIS = ['⭐', '🌟', '💫', '✨', '🔥', '❤️', '👍'];
@@ -62,12 +63,13 @@ export class GuildViewComponent implements OnInit, OnDestroy {
 
   searchQuery = '';
   searchResults: QueueTrack[] = [];
+  searchPlaylist: { name: string; trackCount: number } | null = null;
+  showPlaylistTracks = false;
   searching = false;
   searchError = false;
   searchAttempted = false;
-  playingUrl = false;
   playlistAddedMessage: string | null = null;
-  queueingIndex: number | null = null;
+  pendingSearchAction: { index: number; action: MusicQueueAction } | null = null;
   movingIndex: number | null = null;
   clearingQueue = false;
 
@@ -77,12 +79,14 @@ export class GuildViewComponent implements OnInit, OnDestroy {
   selectedVoiceChannelId = '';
   connecting = false;
   pausing = false;
+  startingQueue = false;
   skipping = false;
   stopping = false;
 
   musicSettings: MusicSettings | null = null;
   savingMusicSettings = false;
   settingVolume = false;
+  togglingLoop = false;
   togglingGuild = false;
 
   starboard: StarboardConfig | null = null;
@@ -96,6 +100,9 @@ export class GuildViewComponent implements OnInit, OnDestroy {
 
   private routeSub?: Subscription;
   private pollSub?: Subscription;
+  private volumeTimer?: ReturnType<typeof setTimeout>;
+  private playlistMessageTimer?: ReturnType<typeof setTimeout>;
+  private volumeRevision = 0;
 
   constructor(
     private route: ActivatedRoute,
@@ -295,26 +302,45 @@ export class GuildViewComponent implements OnInit, OnDestroy {
 
   onMaxQueueSizeChange(event: Event): void {
     const raw = Number((event.target as HTMLInputElement).value);
-    const maxQueueSize = Math.min(500, Math.max(10, Number.isFinite(raw) ? Math.round(raw) : 100));
+    const maxQueueSize = Math.min(5000, Math.max(10, Number.isFinite(raw) ? Math.round(raw) : 5000));
     this.updateMusicSettings({ maxQueueSize });
   }
 
   setMusicVolume(volume: number): void {
-    if (this.settingVolume || !this.detail?.musicSession) return;
+    if (!this.detail?.musicSession) return;
     const normalized = Math.min(200, Math.max(1, Math.round(volume)));
     this.settingVolume = true;
     this.detail.musicSession.volume = normalized;
-    this.api.updateMusicVolume(this.guildId, normalized).subscribe({
-      next: response => {
-        if (this.detail?.musicSession) this.detail.musicSession.volume = response.volume;
-        this.settingVolume = false;
-      },
-      error: () => (this.settingVolume = false),
-    });
+    const revision = ++this.volumeRevision;
+    if (this.volumeTimer) clearTimeout(this.volumeTimer);
+    this.volumeTimer = setTimeout(() => {
+      this.api.updateMusicVolume(this.guildId, normalized).subscribe({
+        next: response => {
+          if (revision !== this.volumeRevision) return;
+          if (this.detail?.musicSession) this.detail.musicSession.volume = response.volume;
+          this.settingVolume = false;
+        },
+        error: () => {
+          if (revision === this.volumeRevision) this.settingVolume = false;
+        },
+      });
+    }, 80);
   }
 
-  onMusicVolumeChange(event: Event): void {
+  onMusicVolumeInput(event: Event): void {
     this.setMusicVolume(Number((event.target as HTMLInputElement).value));
+  }
+
+  toggleLoop(): void {
+    if (this.togglingLoop || !this.detail?.musicSession) return;
+    this.togglingLoop = true;
+    this.api.toggleMusicLoop(this.guildId).subscribe({
+      next: response => {
+        if (this.detail?.musicSession) this.detail.musicSession.looping = response.looping;
+        this.togglingLoop = false;
+      },
+      error: () => (this.togglingLoop = false),
+    });
   }
 
   private updateMusicSettings(patch: MusicSettingsUpdateRequest): void {
@@ -331,6 +357,8 @@ export class GuildViewComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
     this.pollSub?.unsubscribe();
+    if (this.volumeTimer) clearTimeout(this.volumeTimer);
+    if (this.playlistMessageTimer) clearTimeout(this.playlistMessageTimer);
   }
 
   private startPolling(): void {
@@ -340,6 +368,9 @@ export class GuildViewComponent implements OnInit, OnDestroy {
       switchMap(() => this.api.getGuildDetail(this.guildId)),
     ).subscribe({
       next: d => {
+        if (this.settingVolume && d.musicSession && this.detail?.musicSession) {
+          d.musicSession.volume = this.detail.musicSession.volume;
+        }
         this.detail = d;
         if (!d.musicSession && !this.voiceChannelsLoaded && !this.voiceChannelsLoading) {
           this.loadVoiceChannels();
@@ -468,18 +499,12 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     });
   }
 
-  // A pasted URL should just play — no point showing a one-item results list
-  // to click through when there was only ever going to be one thing to add.
   get isUrlQuery(): boolean {
     return /^https?:\/\//i.test(this.searchQuery.trim());
   }
 
   submitSearch(): void {
-    if (this.isUrlQuery) {
-      this.playUrl();
-    } else {
-      this.searchMusic();
-    }
+    this.searchMusic();
   }
 
   searchMusic(): void {
@@ -488,16 +513,22 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     this.searching = true;
     this.searchError = false;
     this.searchResults = [];
+    this.searchPlaylist = null;
+    this.showPlaylistTracks = false;
     this.playlistAddedMessage = null;
     this.api.searchGuildMusic(this.guildId, query).subscribe({
       next: r => {
         this.searchResults = r.results;
+        this.searchPlaylist = r.playlist;
+        this.showPlaylistTracks = false;
         this.searching = false;
         this.searchAttempted = true;
         this.cdr.detectChanges();
       },
       error: () => {
         this.searchResults = [];
+        this.searchPlaylist = null;
+        this.showPlaylistTracks = false;
         this.searching = false;
         this.searchError = true;
         this.searchAttempted = true;
@@ -506,47 +537,86 @@ export class GuildViewComponent implements OnInit, OnDestroy {
     });
   }
 
-  playUrl(): void {
-    const query = this.searchQuery.trim();
-    if (!query || this.playingUrl) return;
-    this.playingUrl = true;
-    this.searchError = false;
-    this.playlistAddedMessage = null;
-    // Index is irrelevant here: the backend loads a pasted URL directly
-    // (not a ytsearch:) so it resolves to either one track or a whole
-    // album/playlist, which the backend queues in full — never a results
-    // list to pick an index from.
-    this.api.queueSearchResult(this.guildId, query, 0).subscribe({
-      next: r => {
-        this.playingUrl = false;
-        this.searchQuery = '';
-        if (r.queuedCount > 1) {
-          this.playlistAddedMessage = `Added ${r.queuedCount} tracks from playlist`;
-        }
-        this.cdr.detectChanges();
-      },
-      error: () => {
-        this.playingUrl = false;
-        this.searchError = true;
-        this.searchAttempted = true;
-        this.cdr.detectChanges();
-      },
-    });
-  }
-
-  queueSearchResult(index: number): void {
-    if (this.queueingIndex !== null) return;
+  queueSearchResult(index: number, action: MusicQueueAction): void {
+    if (this.pendingSearchAction !== null) return;
     const query = this.searchQuery.trim();
     if (!query) return;
-    this.queueingIndex = index;
-    this.api.queueSearchResult(this.guildId, query, index).subscribe({
-      next: () => {
-        this.queueingIndex = null;
-        this.searchResults = [];
-        this.searchQuery = '';
-        this.searchAttempted = false;
+    this.pendingSearchAction = { index, action };
+    this.api.queueSearchResult(this.guildId, query, index, action).subscribe({
+      next: response => {
+        this.pendingSearchAction = null;
+        this.playlistAddedMessage = action === 'PLAY_NOW'
+          ? `Playing ${response.track.title}`
+          : `Added ${response.track.title} to the queue`;
+        if (this.detail?.musicSession) {
+          if (action === 'PLAY_NOW') {
+            this.detail.musicSession = {
+              ...this.detail.musicSession,
+              currentTrack: response.track.title,
+              currentTrackArtwork: response.track.artworkUrl,
+              durationMs: response.track.durationMs,
+              positionMs: 0,
+              isPaused: false,
+            };
+          } else {
+            this.detail.queue = [...this.detail.queue, response.track];
+            this.detail.musicSession.queueSize = this.detail.queue.length;
+          }
+        }
+        if (action === 'PLAY_NOW') {
+          this.searchResults = [];
+          this.searchQuery = '';
+          this.searchAttempted = false;
+        }
       },
-      error: () => (this.queueingIndex = null),
+      error: () => (this.pendingSearchAction = null),
+    });
+  }
+
+  queueEntirePlaylist(): void {
+    if (this.pendingSearchAction !== null || !this.searchPlaylist) return;
+    const query = this.searchQuery.trim();
+    if (!query) return;
+    this.pendingSearchAction = { index: -1, action: 'QUEUE_PLAYLIST' };
+    this.api.queuePlaylist(this.guildId, query).subscribe({
+      next: response => {
+        this.pendingSearchAction = null;
+        const total = this.searchPlaylist?.trackCount ?? response.queuedCount;
+        const truncated = response.queuedCount < total;
+        this.playlistAddedMessage = truncated
+          ? `Added ${response.queuedCount} of ${total} playlist tracks — the queue limit was reached`
+          : `Added all ${response.queuedCount} playlist tracks to the queue`;
+        if (this.playlistMessageTimer) clearTimeout(this.playlistMessageTimer);
+        this.playlistMessageTimer = setTimeout(() => {
+          this.playlistAddedMessage = null;
+          this.cdr.detectChanges();
+        }, 5000);
+        this.searchQuery = '';
+        this.searchResults = [];
+        this.searchPlaylist = null;
+        this.showPlaylistTracks = false;
+        this.searchAttempted = false;
+        // The search response intentionally shows only a short preview, while this
+        // action can enqueue thousands of tracks. Reload the authoritative queue so
+        // the visible list and count update immediately and completely.
+        this.api.getGuildDetail(this.guildId).subscribe({ next: detail => (this.detail = detail) });
+      },
+      error: () => {
+        this.pendingSearchAction = null;
+        this.playlistAddedMessage = 'Could not add the playlist — check the queue limit and playlist settings';
+      },
+    });
+  }
+
+  startQueue(): void {
+    if (this.startingQueue) return;
+    this.startingQueue = true;
+    this.api.startGuildMusicQueue(this.guildId).subscribe({
+      next: () => {
+        this.startingQueue = false;
+        this.api.getGuildDetail(this.guildId).subscribe({ next: detail => (this.detail = detail) });
+      },
+      error: () => (this.startingQueue = false),
     });
   }
 

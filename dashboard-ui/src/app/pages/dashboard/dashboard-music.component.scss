@@ -50,9 +50,10 @@
 .track-progress { height: 3px; margin-top: 8px; overflow: hidden; border-radius: 4px; background: var(--dc-surface2); span { display: block; height: 100%; background: var(--dc-accent); } }
 
 .control-row { gap: 7px; margin-top: 12px; }
-.icon-control { width: 32px; height: 32px; border: 0; border-radius: 6px; color: var(--dc-muted); background: var(--dc-surface2); cursor: pointer; &:hover:not(:disabled) { color: #fff; background: var(--dc-accent); } &.danger:hover:not(:disabled) { background: var(--dc-red); } &:disabled { opacity: .45; } }
-.volume-icon { color: var(--dc-muted); font-size: 12px; margin-left: auto; }
-.volume-slider { width: 112px; accent-color: var(--dc-accent); }
+.icon-control { width: 32px; height: 32px; border: 0; border-radius: 6px; color: var(--dc-muted); background: var(--dc-surface2); cursor: pointer; &:hover:not(:disabled), &.active { color: #fff; background: var(--dc-accent); } &.danger:hover:not(:disabled) { background: var(--dc-red); } &:disabled { opacity: .45; } }
+.start-queue-control { height: 32px; padding: 0 12px; border: 0; border-radius: 6px; color: #fff; background: var(--dc-accent); font-size: 11px; font-weight: 700; cursor: pointer; i { margin-right: 5px; } &:disabled { opacity: .45; } }
+.card-volume-control { display: grid; grid-template-columns: auto minmax(80px, 112px) 38px; align-items: center; gap: 7px; margin-left: auto; padding-left: 11px; border-left: 1px solid var(--dc-border); color: var(--dc-muted); font-size: 10px; font-weight: 700; span { white-space: nowrap; } i { margin-right: 4px; } strong { color: #fff; font-size: 10px; text-align: right; } }
+.volume-slider { width: 100%; accent-color: var(--dc-accent); }
 .inactive-state, .loading-state { padding: 24px 4px 8px; color: var(--dc-muted); font-size: 12px; text-align: center; i { margin-right: 6px; } }
 
 @media (max-width: 600px) {
@@ -61,6 +62,5 @@
   .server-row { flex-wrap: wrap; }
   .server-copy { min-width: calc(100% - 52px); }
   .control-row { flex-wrap: wrap; }
-  .volume-icon { margin-left: 4px; }
-  .volume-slider { flex: 1; min-width: 100px; }
+  .card-volume-control { grid-template-columns: auto minmax(80px, 1fr) 38px; width: 100%; margin-left: 0; padding: 10px 0 0; border-top: 1px solid var(--dc-border); border-left: 0; }
 }

@@ -11,6 +11,7 @@ import {
   StarboardConfig, StarboardSettingsUpdateRequest, GuildEmojiInfo,
   GuildVoiceChannelInfo, MusicSettings, MusicSettingsUpdateRequest,
   MusicVolumeResponse,
+  MusicLoopResponse, MusicQueueAction,
   NicknameResponse, AutomodConfig, AutomodSettingsUpdateRequest,
 } from '../models/models';
 
@@ -68,6 +69,10 @@ export class ApiService {
     return this.http.post<PauseResponse>(`/api/guilds/${id}/music/pause`, null);
   }
 
+  startGuildMusicQueue(id: string): Observable<unknown> {
+    return this.http.post(`/api/guilds/${id}/music/start`, null);
+  }
+
   skipGuildMusic(id: string): Observable<unknown> {
     return this.http.post(`/api/guilds/${id}/music/skip`, null);
   }
@@ -84,8 +89,16 @@ export class ApiService {
     return this.http.get<MusicSearchResponse>(`/api/guilds/${id}/music/search`, { params: { q: query } });
   }
 
-  queueSearchResult(id: string, query: string, index: number): Observable<QueueSongResponse> {
-    return this.http.post<QueueSongResponse>(`/api/guilds/${id}/music/queue`, { query, index });
+  queueSearchResult(id: string, query: string, index: number, action: MusicQueueAction): Observable<QueueSongResponse> {
+    return this.http.post<QueueSongResponse>(`/api/guilds/${id}/music/queue`, { query, index, action });
+  }
+
+  queuePlaylist(id: string, query: string): Observable<QueueSongResponse> {
+    return this.http.post<QueueSongResponse>(`/api/guilds/${id}/music/queue`, {
+      query,
+      index: 0,
+      action: 'QUEUE_PLAYLIST',
+    });
   }
 
   moveQueueTrack(id: string, index: number, direction: 'up' | 'down'): Observable<unknown> {
@@ -110,6 +123,10 @@ export class ApiService {
 
   updateMusicVolume(id: string, volume: number): Observable<MusicVolumeResponse> {
     return this.http.put<MusicVolumeResponse>(`/api/guilds/${id}/music/volume`, { volume });
+  }
+
+  toggleMusicLoop(id: string): Observable<MusicLoopResponse> {
+    return this.http.post<MusicLoopResponse>(`/api/guilds/${id}/music/loop`, null);
   }
 
   getGlobalWebhook(): Observable<WebhookResponse> {

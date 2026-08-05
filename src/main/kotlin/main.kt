@@ -153,6 +153,9 @@ class NadeshikoBot : NadeshikoBase() {
                 add(PauseCommand())
                 add(NowPlayingCommand())
                 add(DisconnectCommand())
+                add(PlayNowCommand())
+                add(LoopCommand())
+                add(VolumeCommand())
             }
         }
         featureRegistry.initCommands(commands.map { it.name }.toSet())

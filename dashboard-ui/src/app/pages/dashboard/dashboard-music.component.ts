@@ -1,5 +1,5 @@
 import { AsyncPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
@@ -16,18 +16,25 @@ import { GuildMusicSessionInfo } from '../../models/models';
   templateUrl: './dashboard-music.component.html',
   styleUrl: './dashboard-music.component.scss',
 })
-export class DashboardMusicComponent {
+export class DashboardMusicComponent implements OnDestroy {
   private api = inject(ApiService);
   private guildService = inject(GuildService);
   readonly stats = inject(StatsService);
 
   readonly guilds$ = this.guildService.guilds$.pipe(map(guilds => guilds.filter(guild => guild.botPresent)));
   readonly busyGuilds = new Set<string>();
+  private readonly volumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   pause(session: GuildMusicSessionInfo): void {
     this.run(session.guildId, () => this.api.pauseGuildMusic(session.guildId).subscribe({
       next: result => { session.isPaused = result.isPaused; this.finish(session.guildId); },
       error: () => this.finish(session.guildId),
+    }));
+  }
+
+  start(session: GuildMusicSessionInfo): void {
+    this.run(session.guildId, () => this.api.startGuildMusicQueue(session.guildId).subscribe({
+      next: () => this.finish(session.guildId), error: () => this.finish(session.guildId),
     }));
   }
 
@@ -43,12 +50,24 @@ export class DashboardMusicComponent {
     }));
   }
 
-  setVolume(session: GuildMusicSessionInfo, event: Event): void {
-    const volume = Math.min(200, Math.max(1, Math.round(Number((event.target as HTMLInputElement).value))));
-    this.run(session.guildId, () => this.api.updateMusicVolume(session.guildId, volume).subscribe({
-      next: result => { session.volume = result.volume; this.finish(session.guildId); },
+  loop(session: GuildMusicSessionInfo): void {
+    this.run(session.guildId, () => this.api.toggleMusicLoop(session.guildId).subscribe({
+      next: result => { session.looping = result.looping; this.finish(session.guildId); },
       error: () => this.finish(session.guildId),
     }));
+  }
+
+  setVolume(session: GuildMusicSessionInfo, event: Event): void {
+    const volume = Math.min(200, Math.max(1, Math.round(Number((event.target as HTMLInputElement).value))));
+    session.volume = volume;
+    const existing = this.volumeTimers.get(session.guildId);
+    if (existing) clearTimeout(existing);
+    this.volumeTimers.set(session.guildId, setTimeout(() => {
+      this.api.updateMusicVolume(session.guildId, volume).subscribe({
+        next: result => (session.volume = result.volume),
+      });
+      this.volumeTimers.delete(session.guildId);
+    }, 80));
   }
 
   sessionFor(guildId: string, sessions: GuildMusicSessionInfo[]): GuildMusicSessionInfo | undefined {
@@ -67,5 +86,9 @@ export class DashboardMusicComponent {
 
   private finish(guildId: string): void {
     this.busyGuilds.delete(guildId);
+  }
+
+  ngOnDestroy(): void {
+    this.volumeTimers.forEach(timer => clearTimeout(timer));
   }
 }
